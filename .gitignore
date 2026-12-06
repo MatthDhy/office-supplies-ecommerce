@@ -17,3 +17,7 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# Office lock files / IDE helper
+~$*
+storage/framework/lsp-*.php
