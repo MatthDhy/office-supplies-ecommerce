@@ -13,6 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
         then: function () {
+            // Webhook SePay (tách khỏi group web: không session, không CSRF, không EnsureUserIsActive)
+            Route::group([], base_path('routes/webhook.php'));
+
             // Toàn bộ routes/admin.php tự động có: prefix /admin, tên admin.*, và phải là admin
             Route::middleware(['web', 'auth', 'admin'])
                 ->prefix('admin')
@@ -24,8 +27,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['admin' => AdminMiddleware::class]);
         // User bị khóa đang đăng nhập -> tự đăng xuất
         $middleware->appendToGroup('web', EnsureUserIsActive::class);
-        // Webhook PayOS là server gọi server -> không có CSRF token
-        $middleware->validateCsrfTokens(except: ['payment/payos/webhook']);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

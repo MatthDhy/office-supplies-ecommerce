@@ -4,7 +4,7 @@
 @section('content')
 @php
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
-    $methods = ['cod' => 'COD', 'payos' => 'PayOS'];
+    $methods = ['cod' => 'COD', 'sepay' => 'SePay', 'payos' => 'PayOS (cũ)'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thất bại'];
     $payClass = ['pending' => 'bg-warning text-dark', 'paid' => 'bg-success', 'failed' => 'bg-danger'];
     $f = fn ($k) => $filters[$k] ?? '';

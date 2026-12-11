@@ -25,11 +25,14 @@ return [
         ],
     ],
 
-    'payos' => [
-        'client_id'    => env('PAYOS_CLIENT_ID'),
-        'api_key'      => env('PAYOS_API_KEY'),
-        'checksum_key' => env('PAYOS_CHECKSUM_KEY'),
-        'base_url'     => env('PAYOS_BASE_URL', 'https://api-merchant.payos.vn'),
+    'sepay' => [
+        'bank_code'       => env('SEPAY_BANK_CODE'),
+        'account_number'  => env('SEPAY_ACCOUNT_NUMBER'),
+        'account_name'    => env('SEPAY_ACCOUNT_NAME'),
+        'webhook_api_key' => env('SEPAY_WEBHOOK_API_KEY'),
+        'code_prefix'     => env('SEPAY_CODE_PREFIX', 'DH'),
+        'qr_base_url'     => env('SEPAY_QR_BASE_URL', 'https://qr.sepay.vn/img'),
+        'qr_template'     => env('SEPAY_QR_TEMPLATE', 'compact'),
     ],
 
 ];

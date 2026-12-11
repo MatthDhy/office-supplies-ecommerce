@@ -4,90 +4,94 @@ namespace App\Http\Controllers\Front;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
-use App\Models\Payment;
+use App\Models\Order;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Throwable;
 
-/** PayOS: return/cancel redirect + webhook (idempotent). */
+/** SePay VietQR: trang hiển thị QR, API polling trạng thái & webhook (idempotent). */
 class PaymentController extends Controller
 {
     use ApiResponse;
 
     public function __construct(private PaymentService $payments, private OrderService $orders) {}
 
-    /** GET /payment/return — user quay về sau khi thanh toán. Query chỉ để TÌM đơn, không để đánh dấu paid. */
-    public function payosReturn(Request $request)
+    /** GET /orders/{order:order_code}/pay — trang quét mã VietQR động của đơn hàng. */
+    public function show(Request $request, Order $order)
     {
-        $payment = $this->findOwnedPayment($request);
-        if (!$payment) {
-            return redirect()->route('orders.index')->with('error', 'Không tìm thấy giao dịch.');
+        abort_unless((int) $order->user_id === (int) $request->user()->id, 403);
+
+        if ($order->payment_method !== 'sepay') {
+            return redirect()->route('orders.show', $order->order_code);
         }
-
-        $this->payments->syncStatus($payment);   // hỏi lại PayOS (server-to-server) thay vì tin query
-        $order = $payment->order->refresh();
-
-        $message = $order->payment_status === 'paid'
-            ? 'Thanh toán thành công! Đơn hàng của bạn đã được xác nhận.'
-            : 'Hệ thống đang xác nhận thanh toán, vui lòng tải lại trang sau ít giây.';
-
-        return redirect()->route('orders.show', $order->order_code)->with('success', $message);
-    }
-
-    /** GET /payment/cancel — user bấm hủy trên trang PayOS. */
-    public function payosCancel(Request $request)
-    {
-        $payment = $this->findOwnedPayment($request);
-        if (!$payment) {
-            return redirect()->route('orders.index')->with('error', 'Không tìm thấy giao dịch.');
-        }
-
-        $this->payments->syncStatus($payment);   // phòng khi thực ra đã trả tiền
-        $order = $payment->order->refresh();
-
         if ($order->payment_status === 'paid') {
-            return redirect()->route('orders.show', $order->order_code)->with('success', 'Đơn hàng đã được thanh toán.');
+            return redirect()->route('orders.show', $order->order_code)
+                ->with('success', 'Đơn hàng này đã được thanh toán.');
+        }
+        if ($order->status === Order::CANCELLED) {
+            return redirect()->route('orders.show', $order->order_code)
+                ->with('error', 'Đơn hàng đã bị hủy.');
+        }
+
+        if ($order->expires_at?->isPast()) {
+            try {
+                $this->orders->cancel($order, true);
+            } catch (DomainException) {
+                // vừa được thanh toán hoặc đổi trạng thái ở luồng khác
+            }
+
+            $order->refresh();
+            if ($order->payment_status === 'paid') {
+                return redirect()->route('orders.show', $order->order_code)
+                    ->with('success', 'Thanh toán thành công! Đơn hàng đã được xác nhận.');
+            }
+
+            return redirect()->route('orders.show', $order->order_code)
+                ->with('error', 'Đơn hàng đã quá hạn thanh toán và được tự động hủy.');
         }
 
         try {
-            $this->payments->cancelPayosLink($payment);
-            $this->orders->cancel($order, true);    // hoàn kho + coupon
-            $this->orders->restoreCart($order);     // trả sản phẩm về giỏ
+            $payment = $this->payments->createSepayPayment($order);
         } catch (DomainException $e) {
             return redirect()->route('orders.show', $order->order_code)->with('error', $e->getMessage());
         }
 
-        return redirect()->route('cart.index')->with('error', 'Bạn đã hủy thanh toán. Sản phẩm đã được trả về giỏ hàng.');
+        return view('front.payment-qr', [
+            'order'    => $order,
+            'payment'  => $payment,
+            'bankInfo' => $this->payments->bankInfo(),
+        ]);
     }
 
-    /** POST /payment/payos/webhook — PayOS gọi (không auth, không CSRF; bảo vệ bằng chữ ký). */
+    /** GET /orders/{order:order_code}/payment-status — JSON cho trang QR poll mỗi 3 giây. */
+    public function status(Request $request, Order $order)
+    {
+        abort_unless((int) $order->user_id === (int) $request->user()->id, 403);
+
+        return $this->success([
+            'payment_status' => $order->payment_status,
+            'status'         => $order->status,
+            'redirect'       => route('orders.show', $order->order_code),
+        ]);
+    }
+
+    /** POST /payment/sepay/webhook — SePay gọi (ngoài middleware web, xác thực Authorization: Apikey). */
     public function webhook(Request $request)
     {
         try {
-            $this->payments->handleWebhook($request->all());
+            $this->payments->handleWebhook($request->all(), $request->header('Authorization'));
         } catch (InvalidArgumentException $e) {
-            return response()->json(['success' => false, 'message' => 'Invalid signature'], 400);
+            Log::warning('SePay webhook: sai API Key', ['ip' => $request->ip()]);
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         } catch (Throwable $e) {
             report($e);
-            return response()->json(['success' => false, 'message' => 'Server error'], 500); // 5xx để PayOS gửi lại
+            return response()->json(['success' => false, 'message' => 'Server error'], 500); // 5xx để SePay retry
         }
 
-        return response()->json(['success' => true, 'message' => 'OK']);
-    }
-
-    /** Tìm payment theo ?orderCode và chỉ trả về nếu thuộc về user đang đăng nhập (chống xem/hủy đơn người khác). */
-    private function findOwnedPayment(Request $request): ?Payment
-    {
-        $code = (string) $request->query('orderCode');
-        if (!ctype_digit($code)) {
-            return null;
-        }
-
-        $payment = Payment::with('order')->where('provider_order_code', (int) $code)->first();
-
-        return ($payment && (int) $payment->order->user_id === (int) $request->user()->id) ? $payment : null;
+        return response()->json(['success' => true]);
     }
 }

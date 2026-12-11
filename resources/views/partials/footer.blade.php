@@ -63,7 +63,7 @@
 
         <div class="pc-footer__bottom">
             <span>© {{ date('Y') }} {{ $brand }} · Đồ án website bán văn phòng phẩm</span>
-            <span>Thanh toán khi nhận hàng · Thanh toán online qua PayOS</span>
+            <span>Thanh toán khi nhận hàng · Thanh toán online qua VietQR (SePay)</span>
         </div>
 
         @if ($full)

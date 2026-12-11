@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Order;
 use App\Services\OrderService;
-use App\Services\PaymentService;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,14 +17,14 @@ use Illuminate\Validation\Rule;
  * Quy tắc cập nhật trạng thái (updateStatus):
  *   - Chỉ đi theo Order::TRANSITIONS (pending -> confirmed -> processing -> shipping -> completed, hoặc cancelled).
  *   - Hủy -> OrderService::cancel() (hoàn kho + hoàn coupon + đóng payment pending).
- *   - Đơn PayOS chưa thanh toán: KHÔNG được xác nhận/đẩy tiếp (chỉ webhook mới xác nhận), chỉ được hủy.
+ *   - Đơn chuyển khoản (SePay) chưa thanh toán: KHÔNG được xác nhận/đẩy tiếp (chỉ webhook mới xác nhận), chỉ được hủy.
  *   - Đơn COD chuyển 'completed' -> payment_status = 'paid'.
  */
 class OrderController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private OrderService $orders, private PaymentService $payments) {}
+    public function __construct(private OrderService $orders) {}
 
     /** GET /admin/orders?q=&status=&payment_status=&from=&to=  — view admin.orders.index nhận $orders, $filters, $statuses */
     public function index(Request $request)
@@ -100,14 +99,9 @@ class OrderController extends Controller
 
     private function cancel(Order $order): string
     {
-        $wasPaidOnline = $order->payment_method === 'payos' && $order->payment_status === 'paid';
-        $pendingLinks  = $order->payments()->where('payment_method', 'payos')->where('status', 'pending')->get();
+        $wasPaidOnline = $order->payment_method === 'sepay' && $order->payment_status === 'paid';
 
         $this->orders->cancel($order);   // admin được hủy cả đơn đã thanh toán (unpaidOnly = false)
-
-        foreach ($pendingLinks as $payment) {
-            $this->payments->cancelPayosLink($payment, 'Cửa hàng hủy đơn');
-        }
 
         return $wasPaidOnline
             ? 'Đã hủy đơn. Đơn này ĐÃ THANH TOÁN ONLINE — cần hoàn tiền thủ công cho khách.'
@@ -117,14 +111,14 @@ class OrderController extends Controller
     private function advance(Order $order, string $status): string
     {
         DB::transaction(function () use ($order, $status) {
-            // Khóa dòng + kiểm tra lại: tránh đua với webhook PayOS / user hủy cùng lúc
+            // Khóa dòng + kiểm tra lại: tránh đua với webhook SePay / user hủy cùng lúc
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if (!$locked->canChangeTo($status)) {
                 throw new DomainException('Không thể chuyển từ "' . $locked->status_label . '" sang "' . (Order::LABELS[$status] ?? $status) . '".');
             }
             if ($this->awaitingOnlinePayment($locked)) {
-                throw new DomainException('Đơn PayOS chưa thanh toán, chưa thể xử lý tiếp. Chỉ có thể hủy đơn.');
+                throw new DomainException('Đơn chuyển khoản (SePay) chưa thanh toán, chưa thể xử lý tiếp. Chỉ có thể hủy đơn.');
             }
 
             $update = ['status' => $status];
@@ -140,6 +134,6 @@ class OrderController extends Controller
 
     private function awaitingOnlinePayment(Order $order): bool
     {
-        return $order->payment_method === 'payos' && $order->payment_status !== 'paid';
+        return $order->payment_method === 'sepay' && $order->payment_status !== 'paid';
     }
 }

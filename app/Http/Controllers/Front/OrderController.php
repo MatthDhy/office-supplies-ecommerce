@@ -7,7 +7,6 @@ use App\Http\Traits\ApiResponse;
 use App\Models\Order;
 use App\Models\Review;
 use App\Services\OrderService;
-use App\Services\PaymentService;
 use DomainException;
 use Illuminate\Http\Request;
 
@@ -19,7 +18,7 @@ class OrderController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private OrderService $orders, private PaymentService $payments) {}
+    public function __construct(private OrderService $orders) {}
 
     /** GET /orders[?status=pending] — view front.orders.index nhận $orders (Paginator), $statuses (Order::LABELS), $status */
     public function index(Request $request)
@@ -48,7 +47,7 @@ class OrderController extends Controller
      *   $order (đã load items.product, payments, coupon)
      *   $flow ['pending','confirmed','processing','shipping','completed'] + $currentIndex (int|null; null nếu đã hủy) -> vẽ timeline
      *   $canCancel (bool)         -> hiện nút "Hủy đơn" (POST orders.cancel)
-     *   $payUrl (string|null)     -> link "Thanh toán lại" nếu đơn PayOS còn hạn
+     *   $payUrl (string|null)     -> link "Thanh toán QR ngay" nếu đơn chuyển khoản online còn hạn
      *   $reviewedProductIds (array) -> sản phẩm đã review rồi; đơn completed mà chưa review thì hiện nút "Đánh giá"
      */
     public function show(Request $request, Order $order)
@@ -61,11 +60,11 @@ class OrderController extends Controller
         $currentIndex = array_search($order->status, $flow, true);
 
         $payUrl = null;
-        if ($order->payment_method === 'payos'
+        if ($order->payment_method === 'sepay'
             && $order->payment_status === 'pending'
             && $order->status === Order::PENDING
             && $order->expires_at?->isFuture()) {
-            $payUrl = $order->payments->where('status', 'pending')->sortByDesc('id')->first()?->payment_url;
+            $payUrl = route('payment.show', $order->order_code);
         }
 
         $reviewedProductIds = $order->status === Order::COMPLETED
@@ -94,17 +93,10 @@ class OrderController extends Controller
             return back()->with('error', 'Đơn hàng không thể hủy ở trạng thái hiện tại.');
         }
 
-        // Lấy trước các link PayOS đang chờ để đóng sau khi hủy thành công
-        $pendingLinks = $order->payments()->where('payment_method', 'payos')->where('status', 'pending')->get();
-
         try {
             $this->orders->cancel($order, true);   // true = từ chối nếu đã thanh toán online
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
-        }
-
-        foreach ($pendingLinks as $payment) {
-            $this->payments->cancelPayosLink($payment);   // best effort
         }
 
         return redirect()->route('orders.show', $order->order_code)->with('success', 'Đã hủy đơn hàng.');

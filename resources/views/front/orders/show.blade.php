@@ -15,7 +15,7 @@
 @section('content')
 @php
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
-    $methodLabels = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'payos' => 'Chuyển khoản online (PayOS)'];
+    $methodLabels = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'sepay' => 'Chuyển khoản VietQR (SePay)', 'payos' => 'Chuyển khoản online (PayOS cũ)'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thanh toán thất bại'];
     $isCancelled = $order->status === \App\Models\Order::CANCELLED;
     $isCompleted = $order->status === \App\Models\Order::COMPLETED;
@@ -58,13 +58,13 @@
         </ol>
     @endif
 
-    {{-- Thanh toán lại PayOS (chỉ khi controller trả $payUrl) --}}
+    {{-- Thanh toán lại VietQR (chỉ khi controller trả $payUrl) --}}
     @if ($payUrl)
         <div class="od-alert od-alert--info">
             <span>Đơn hàng đang chờ thanh toán online
                 @if ($order->expires_at) (hết hạn lúc {{ $order->expires_at->format('H:i d/m/Y') }}) @endif.
             </span>
-            <a href="{{ $payUrl }}" class="pc-btn pc-btn--primary" rel="noopener">Thanh toán lại</a>
+            <a href="{{ $payUrl }}" class="pc-btn pc-btn--primary">Thanh toán QR ngay</a>
         </div>
     @endif
 

@@ -17,11 +17,11 @@ use Illuminate\Support\Facades\DB;
  */
 class OrderService
 {
-    public const SHIPPING_FEE         = 30000;
-    public const FREE_SHIP_THRESHOLD  = 300000;
-    public const PAYOS_EXPIRE_MINUTES = 15;
+    public const SHIPPING_FEE          = 30000;
+    public const FREE_SHIP_THRESHOLD   = 300000;
+    public const ONLINE_EXPIRE_MINUTES = 15;
 
-    private const METHODS = ['cod', 'payos'];
+    private const METHODS = ['cod', 'sepay'];
 
     public function __construct(private CartService $cart, private CouponService $coupons) {}
 
@@ -56,8 +56,8 @@ class OrderService
         try {
             $order = DB::transaction(fn () => $this->placeOrder($user, $data, $method), 3);
 
-            // Kho đã được giữ chỗ trong đơn nên xóa giỏ ngay (cả COD lẫn PayOS).
-            // Webhook PayOS là server gọi server, không có session của user nên không thể xóa giỏ ở đó.
+            // Kho đã được giữ chỗ trong đơn nên xóa giỏ ngay (cả COD lẫn SePay).
+            // Webhook SePay là server gọi server, không có session của user nên không thể xóa giỏ ở đó.
             $this->cart->clear();
 
             return $order->load('items');
@@ -68,7 +68,7 @@ class OrderService
 
     /**
      * Hủy đơn: hoàn kho + hoàn lượt coupon + đóng payment pending.
-     * @param bool $unpaidOnly true => từ chối nếu đơn đã thanh toán online (dùng cho user hủy / hết hạn / bấm hủy PayOS)
+     * @param bool $unpaidOnly true => từ chối nếu đơn đã thanh toán online (dùng cho user hủy / hết hạn)
      */
     public function cancel(Order $order, bool $unpaidOnly = false): Order
     {
@@ -95,7 +95,7 @@ class OrderService
             $locked->update([
                 'status'         => Order::CANCELLED,
                 'cancelled_at'   => now(),
-                'payment_status' => ($locked->payment_method === 'payos' && $locked->payment_status === 'pending')
+                'payment_status' => ($locked->payment_method === 'sepay' && $locked->payment_status === 'pending')
                     ? 'failed' : $locked->payment_status,
             ]);
         }, 3);
@@ -103,12 +103,12 @@ class OrderService
         return $order->refresh();
     }
 
-    /** Hủy các đơn PayOS quá hạn thanh toán (gọi từ lệnh orders:cancel-expired). Trả về số đơn đã hủy. */
+    /** Hủy các đơn chuyển khoản online (SePay) quá hạn thanh toán (gọi từ lệnh orders:cancel-expired). Trả về số đơn đã hủy. */
     public function cancelExpired(): int
     {
         $count = 0;
 
-        Order::where('payment_method', 'payos')
+        Order::where('payment_method', 'sepay')
             ->where('payment_status', 'pending')
             ->where('status', Order::PENDING)
             ->whereNotNull('expires_at')
@@ -125,7 +125,7 @@ class OrderService
         return $count;
     }
 
-    /** Đưa lại các sản phẩm của đơn vào giỏ (khi user hủy thanh toán PayOS hoặc tạo link lỗi). */
+    /** Đưa lại các sản phẩm của đơn vào giỏ (khi tạo QR thanh toán lỗi). */
     public function restoreCart(Order $order): void
     {
         foreach ($order->items as $item) {
@@ -208,7 +208,7 @@ class OrderService
             'shipping_phone'   => trim($data['shipping_phone']),
             'shipping_address' => trim($data['shipping_address']),
             'note'             => isset($data['note']) ? trim($data['note']) : null,
-            'expires_at'       => $method === 'payos' ? now()->addMinutes(self::PAYOS_EXPIRE_MINUTES) : null,
+            'expires_at'       => $method === 'sepay' ? now()->addMinutes(self::ONLINE_EXPIRE_MINUTES) : null,
         ]);
 
         foreach ($lines as $l) {

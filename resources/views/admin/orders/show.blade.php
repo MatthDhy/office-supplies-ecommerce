@@ -4,7 +4,7 @@
 @section('content')
 @php
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
-    $methods = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'payos' => 'Chuyển khoản online (PayOS)'];
+    $methods = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'sepay' => 'Chuyển khoản VietQR (SePay)', 'payos' => 'Chuyển khoản online (PayOS cũ)'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thất bại'];
 @endphp
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -52,11 +52,11 @@
                 <div class="card-header bg-white fw-semibold">Lịch sử giao dịch</div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
-                        <thead><tr><th>Mã PayOS</th><th>Mã giao dịch</th><th class="text-end">Số tiền</th><th>Trạng thái</th><th>Thanh toán lúc</th></tr></thead>
+                        <thead><tr><th>Phương thức</th><th>Mã giao dịch</th><th class="text-end">Số tiền</th><th>Trạng thái</th><th>Thanh toán lúc</th></tr></thead>
                         <tbody>
                         @foreach ($order->payments as $pay)
                             <tr>
-                                <td>{{ $pay->provider_order_code ?? '—' }}</td>
+                                <td class="text-uppercase">{{ $pay->payment_method }}</td>
                                 <td>{{ $pay->transaction_id ?? '—' }}</td>
                                 <td class="text-end">{{ $money($pay->amount) }}</td>
                                 <td>{{ $pay->status }}</td>

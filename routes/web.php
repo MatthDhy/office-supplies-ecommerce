@@ -52,9 +52,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('checkout.store');
     Route::post('/coupon/apply', [CouponController::class, 'apply'])->middleware('throttle:15,1')->name('coupon.apply');
 
-    // --- Payment redirect --- [A]
-    Route::get('/payment/return', [PaymentController::class, 'payosReturn'])->name('payment.return');
-    Route::get('/payment/cancel', [PaymentController::class, 'payosCancel'])->name('payment.cancel');
+    // --- Payment QR (SePay VietQR) --- [A]
+    Route::get('/orders/{order:order_code}/pay', [PaymentController::class, 'show'])->name('payment.show');
+    Route::get('/orders/{order:order_code}/payment-status', [PaymentController::class, 'status'])
+        ->middleware('throttle:60,1')
+        ->name('payment.status');
 
     // --- Orders (lịch sử, chi tiết, hủy) --- [B]
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
@@ -77,6 +79,3 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile/addresses/{address}', [ProfileController::class, 'destroyAddress'])->name('profile.addresses.destroy');
     Route::patch('/profile/addresses/{address}/default', [ProfileController::class, 'setDefaultAddress'])->name('profile.addresses.default');
 });
-
-// ============ WEBHOOK (server PayOS gọi, KHÔNG auth, KHÔNG csrf — bảo vệ bằng chữ ký) ============ [A]
-Route::post('/payment/payos/webhook', [PaymentController::class, 'webhook'])->middleware('throttle:120,1')->name('payment.webhook');

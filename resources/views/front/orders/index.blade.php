@@ -11,7 +11,7 @@
 @section('content')
 @php
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
-    $methodLabels = ['cod' => 'Thanh toán khi nhận hàng', 'payos' => 'Chuyển khoản online'];
+    $methodLabels = ['cod' => 'Thanh toán khi nhận hàng', 'sepay' => 'Chuyển khoản VietQR', 'payos' => 'Chuyển khoản online'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thanh toán thất bại'];
 @endphp
 

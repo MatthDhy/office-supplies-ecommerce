@@ -5,179 +5,208 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\Payment;
 use DomainException;
-use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
-use Throwable;
 
 /**
- * PayOS / VietQR. COD không cần bản ghi payment (admin đánh dấu paid khi giao xong).
- * NGUYÊN TẮC: chỉ webhook (đã verify chữ ký) hoặc API tra cứu server-to-server mới được đánh dấu "paid".
- * Tham số trên URL return/cancel do trình duyệt gửi -> KHÔNG BAO GIỜ tin.
+ * SePay / VietQR động theo từng đơn hàng.
+ * NGUYÊN TẮC: chỉ webhook từ SePay (đã verify Header Authorization: Apikey + khớp mã đơn + khớp số tiền)
+ * mới được đánh dấu "paid". Tuyệt đối không dùng QR tĩnh chung hoặc tin dữ liệu từ trình duyệt.
  */
 class PaymentService
 {
-    /** Tạo payment pending + gọi PayOS lấy payment_url. Gọi lại nhiều lần vẫn dùng link cũ nếu còn hạn. */
-    public function createPayosPayment(Order $order): Payment
+    /** Tạo (hoặc trả lại) payment pending kèm URL ảnh VietQR động gắn mã đơn & số tiền. */
+    public function createSepayPayment(Order $order): Payment
     {
         $this->assertConfigured();
 
-        $existing = $order->payments()->where('payment_method', 'payos')->where('status', 'pending')->latest('id')->first();
-        if ($existing && $existing->payment_url) {
-            return $existing;
-        }
-
-        $providerCode = $this->generateProviderCode();
-        $amount       = (int) $order->total_amount;
-        $description  = substr($order->order_code, 0, 25);          // PayOS giới hạn 25 ký tự
-        $returnUrl    = route('payment.return');
-        $cancelUrl    = route('payment.cancel');
-
-        $signature = hash_hmac(
-            'sha256',
-            "amount={$amount}&cancelUrl={$cancelUrl}&description={$description}&orderCode={$providerCode}&returnUrl={$returnUrl}",
-            config('services.payos.checksum_key')
-        );
-
-        $response = $this->client()->post($this->baseUrl() . '/v2/payment-requests', [
-            'orderCode'   => $providerCode,
-            'amount'      => $amount,
-            'description' => $description,
-            'returnUrl'   => $returnUrl,
-            'cancelUrl'   => $cancelUrl,
-            'expiredAt'   => optional($order->expires_at)->timestamp ?? now()->addMinutes(OrderService::PAYOS_EXPIRE_MINUTES)->timestamp,
-            'signature'   => $signature,
-        ]);
-
-        $checkoutUrl = $response->json('data.checkoutUrl');
-        if (!$response->successful() || $response->json('code') !== '00' || !$checkoutUrl) {
-            Log::error('PayOS tạo link thất bại', ['order' => $order->order_code, 'status' => $response->status(), 'body' => $response->json()]);
-            throw new DomainException('Không tạo được liên kết thanh toán PayOS.');
-        }
-
-        return Payment::create([
-            'order_id'            => $order->id,
-            'provider_order_code' => $providerCode,
-            'payment_method'      => 'payos',
-            'amount'              => $amount,
-            'status'              => 'pending',
-            'payment_url'         => $checkoutUrl,
-        ]);
-    }
-
-    /**
-     * Xử lý PayOS gọi về.
-     * @throws InvalidArgumentException khi chữ ký sai (controller trả 400)
-     */
-    public function handleWebhook(array $payload): void
-    {
-        $data      = $payload['data'] ?? null;
-        $signature = $payload['signature'] ?? null;
-
-        if (!is_array($data) || !is_string($signature) || !$this->verifySignature($data, $signature)) {
-            throw new InvalidArgumentException('Chữ ký webhook không hợp lệ.');
-        }
-
-        // Chỉ xử lý giao dịch thành công
-        if (($payload['success'] ?? false) !== true || ($data['code'] ?? '') !== '00') {
-            return;
-        }
-
-        $this->markPaid(
-            (int) ($data['orderCode'] ?? 0),
-            (int) ($data['amount'] ?? 0),
-            $data['reference'] ?? $data['paymentLinkId'] ?? null,
-            $payload
-        );
-    }
-
-    /**
-     * Hỏi lại PayOS (server-to-server, có API key) trạng thái link thanh toán.
-     * Dùng ở trang return/cancel để không phụ thuộc webhook đến sớm hay muộn (và để test local khi chưa có ngrok).
-     */
-    public function syncStatus(Payment $payment): void
-    {
-        if ($payment->status === 'paid' || !$payment->provider_order_code) {
-            return;
+        $lock = Cache::lock("sepay:create:{$order->id}", 15);
+        if (!$lock->get()) {
+            $existing = $this->findPendingPayment($order);
+            if ($existing) {
+                return $existing;
+            }
+            throw new DomainException('Đang khởi tạo mã QR thanh toán, vui lòng thử lại sau giây lát.');
         }
 
         try {
-            $this->assertConfigured();
-            $res = $this->client()->get($this->baseUrl() . '/v2/payment-requests/' . $payment->provider_order_code);
-
-            if (!$res->successful() || $res->json('code') !== '00' || $res->json('data.status') !== 'PAID') {
-                return;
+            $existing = $this->findPendingPayment($order);
+            if ($existing) {
+                return $existing;
             }
 
-            $this->markPaid(
-                (int) $payment->provider_order_code,
-                (int) ($res->json('data.amountPaid') ?? $res->json('data.amount') ?? 0),
-                $res->json('data.transactions.0.reference') ?? $res->json('data.id'),
-                (array) $res->json()
-            );
-        } catch (Throwable $e) {
-            report($e); // lỗi mạng: bỏ qua, webhook sẽ cập nhật sau
+            return Payment::create([
+                'order_id'       => $order->id,
+                'payment_method' => 'sepay',
+                'amount'         => (int) $order->total_amount,
+                'status'         => 'pending',
+                'payment_url'    => $this->buildQrUrl($order),
+            ]);
+        } finally {
+            $lock->release();
         }
     }
 
-    /** Hủy link thanh toán bên PayOS (best effort, lỗi cũng không sao vì link có hạn). */
-    public function cancelPayosLink(Payment $payment, string $reason = 'Khách hủy thanh toán'): void
+    /** Sinh URL ảnh VietQR động của SePay cho một đơn hàng cụ thể. */
+    public function buildQrUrl(Order $order): string
     {
-        try {
-            $this->client()->post(
-                $this->baseUrl() . '/v2/payment-requests/' . $payment->provider_order_code . '/cancel',
-                ['cancellationReason' => $reason]
-            );
-        } catch (Throwable $e) {
-            report($e);
-        }
+        $params = http_build_query([
+            'acc'      => (string) config('services.sepay.account_number'),
+            'bank'     => (string) config('services.sepay.bank_code'),
+            'amount'   => (int) $order->total_amount,
+            'des'      => $order->order_code,
+            'template' => (string) config('services.sepay.qr_template', 'compact'),
+        ]);
+
+        return rtrim((string) config('services.sepay.qr_base_url', 'https://qr.sepay.vn/img'), '?') . '?' . $params;
     }
 
-    /** Chữ ký webhook: sort key A-Z, nối "k=v&k=v", HMAC-SHA256 bằng checksum key. */
-    public function verifySignature(array $data, string $signature): bool
+    /** Thông tin tài khoản ngân hàng nhận tiền để hiển thị kèm QR cho khách chuyển khoản thủ công. */
+    public function bankInfo(): array
     {
-        ksort($data, SORT_STRING);
+        return [
+            'bank_code'      => (string) config('services.sepay.bank_code'),
+            'account_number' => (string) config('services.sepay.account_number'),
+            'account_name'   => (string) config('services.sepay.account_name'),
+        ];
+    }
 
-        $pairs = [];
-        foreach ($data as $key => $value) {
-            if (is_array($value)) {
-                $value = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            } elseif ($value === null || $value === 'null' || $value === 'undefined') {
-                $value = '';
-            } elseif (is_bool($value)) {
-                $value = $value ? 'true' : 'false';
-            }
-            $pairs[] = $key . '=' . $value;
+    /**
+     * Xác thực Header "Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>".
+     * Từ chối ngay nếu SEPAY_WEBHOOK_API_KEY rỗng (chống bypass khi thiếu cấu hình).
+     */
+    public function verifyWebhookAuth(?string $authHeader): bool
+    {
+        $expected = trim((string) config('services.sepay.webhook_api_key'));
+        if ($expected === '') {
+            return false;
         }
 
-        $expected = hash_hmac('sha256', implode('&', $pairs), (string) config('services.payos.checksum_key'));
+        if (!preg_match('/^Apikey\s+(.+)$/i', trim((string) $authHeader), $matches)) {
+            return false;
+        }
 
-        return hash_equals($expected, $signature);
+        return hash_equals($expected, trim($matches[1]));
+    }
+
+    /**
+     * Xử lý payload webhook SePay gửi sang.
+     *
+     * @throws InvalidArgumentException khi sai API Key (controller trả 401)
+     */
+    public function handleWebhook(array $payload, ?string $authHeader): void
+    {
+        if (!$this->verifyWebhookAuth($authHeader)) {
+            throw new InvalidArgumentException('Unauthorized webhook.');
+        }
+
+        // Chỉ xử lý giao dịch tiền vào
+        if (strtolower((string) ($payload['transferType'] ?? '')) !== 'in') {
+            return;
+        }
+
+        // Nếu cấu hình STK nhận tiền và payload có gửi STK -> kiểm tra khớp để tránh nhầm tài khoản khác
+        $expectedAcc = trim((string) config('services.sepay.account_number'));
+        $incomingAcc = trim((string) ($payload['accountNumber'] ?? ''));
+        $incomingSub = trim((string) ($payload['subAccount'] ?? ''));
+        if ($expectedAcc !== '' && $incomingAcc !== '' && $incomingAcc !== $expectedAcc && $incomingSub !== $expectedAcc) {
+            Log::warning('SePay: số tài khoản nhận không khớp cấu hình', [
+                'expected' => $expectedAcc,
+                'accountNumber' => $incomingAcc,
+                'subAccount' => $incomingSub,
+            ]);
+            return;
+        }
+
+        $orderCode = $this->extractOrderCode($payload);
+        if (!$orderCode) {
+            Log::info('SePay: bỏ qua giao dịch không chứa mã đơn hàng', [
+                'sepay_id' => $payload['id'] ?? null,
+                'content'  => $payload['content'] ?? null,
+            ]);
+            return;
+        }
+
+        $sepayId = $payload['id'] ?? null;
+        $transactionId = ($sepayId !== null && $sepayId !== '')
+            ? 'sepay_' . $sepayId
+            : (filled($payload['referenceCode'] ?? null) ? (string) $payload['referenceCode'] : null);
+
+        $amount = (int) round((float) ($payload['transferAmount'] ?? 0));
+
+        $this->markPaid($orderCode, $amount, $transactionId, $payload);
     }
 
     /* ---------------- nội bộ ---------------- */
 
-    /** Đánh dấu đã thanh toán. IDEMPOTENT: gọi bao nhiêu lần cũng chỉ xử lý 1 lần. */
-    private function markPaid(int $orderCode, int $amount, ?string $transactionId, array $raw): void
+    private function findPendingPayment(Order $order): ?Payment
+    {
+        return $order->payments()
+            ->where('payment_method', 'sepay')
+            ->where('status', 'pending')
+            ->whereNotNull('payment_url')
+            ->latest('id')
+            ->first();
+    }
+
+    /** Bóc mã đơn hàng từ $payload['code'] (SePay tự tách) hoặc fallback tìm trong $payload['content']. */
+    private function extractOrderCode(array $payload): ?string
+    {
+        $prefix = strtoupper(trim((string) config('services.sepay.code_prefix', 'DH')));
+        $pattern = '/\b' . preg_quote($prefix, '/') . '[0-9A-Z]{8,20}\b/i';
+
+        $code = trim((string) ($payload['code'] ?? ''));
+        if ($code !== '' && preg_match($pattern, $code, $m)) {
+            return strtoupper($m[0]);
+        }
+
+        $content = (string) ($payload['content'] ?? '');
+        if ($content !== '' && preg_match($pattern, $content, $m)) {
+            return strtoupper($m[0]);
+        }
+
+        return null;
+    }
+
+    /** Đánh dấu đã thanh toán. IDEMPOTENT: webhook lặp lại nhiều lần chỉ xử lý 1 lần. */
+    private function markPaid(string $orderCode, int $amount, ?string $transactionId, array $raw): void
     {
         DB::transaction(function () use ($orderCode, $amount, $transactionId, $raw) {
-            $peek = Payment::where('provider_order_code', $orderCode)->first();
-            if (!$peek) {
-                Log::warning('PayOS: không tìm thấy payment', ['orderCode' => $orderCode]); // vd. webhook test của PayOS
+            if ($transactionId !== null && Payment::where('transaction_id', $transactionId)->exists()) {
+                return; // giao dịch SePay này đã xử lý trước đó -> bỏ qua
+            }
+
+            // Khóa order TRƯỚC rồi mới khóa payment (cùng thứ tự với OrderService::cancel -> chống deadlock)
+            $order = Order::where('order_code', $orderCode)->lockForUpdate()->first();
+            if (!$order) {
+                Log::warning('SePay: không tìm thấy đơn hàng khớp mã', ['order_code' => $orderCode]);
                 return;
             }
 
-            // Khóa order TRƯỚC rồi mới khóa payment (cùng thứ tự với OrderService::cancel -> không deadlock)
-            $order   = Order::whereKey($peek->order_id)->lockForUpdate()->first();
-            $payment = Payment::whereKey($peek->id)->lockForUpdate()->first();
+            $payment = $order->payments()
+                ->where('payment_method', 'sepay')
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            if (!$payment) {
+                Log::warning('SePay: đơn hàng chưa có bản ghi payment SePay', ['order_code' => $orderCode]);
+                return;
+            }
 
             if ($payment->status === 'paid') {
-                return; // webhook gửi lại -> bỏ qua
+                return; // đơn đã thanh toán trước đó -> idempotent
             }
+
             if ($amount !== (int) $payment->amount) {
-                Log::error('PayOS: số tiền không khớp', ['orderCode' => $orderCode, 'paid' => $amount, 'expected' => $payment->amount]);
+                Log::error('SePay: số tiền chuyển khoản không khớp', [
+                    'order_code' => $orderCode,
+                    'paid'       => $amount,
+                    'expected'   => (int) $payment->amount,
+                    'sepay_id'   => $raw['id'] ?? null,
+                ]);
                 return;
             }
 
@@ -189,9 +218,9 @@ class PaymentService
             ]);
 
             if ($order->status === Order::CANCELLED) {
-                // Khách trả tiền sau khi đơn đã hết hạn/hủy: ghi nhận tiền, KHÔNG hồi sinh đơn -> admin hoàn tiền thủ công
+                // Khách chuyển khoản sau khi đơn đã hủy/hết hạn: ghi nhận tiền, KHÔNG hồi sinh đơn -> admin hoàn tiền thủ công
                 $order->update(['payment_status' => 'paid']);
-                Log::warning('PayOS: thanh toán cho đơn đã hủy, cần hoàn tiền', ['order' => $order->order_code]);
+                Log::warning('SePay: thanh toán cho đơn đã hủy, cần hoàn tiền thủ công', ['order' => $order->order_code]);
                 return;
             }
 
@@ -203,30 +232,11 @@ class PaymentService
         }, 3);
     }
 
-    private function generateProviderCode(): int
-    {
-        // 12 chữ số ngày giờ + 3 số ngẫu nhiên = 15 chữ số (< 2^53 theo giới hạn PayOS). Cột có UNIQUE chặn trùng.
-        return (int) (now()->format('ymdHis') . random_int(100, 999));
-    }
-
-    private function client(): PendingRequest
-    {
-        return Http::withHeaders([
-            'x-client-id' => config('services.payos.client_id'),
-            'x-api-key'   => config('services.payos.api_key'),
-        ])->acceptJson()->timeout(15);
-    }
-
-    private function baseUrl(): string
-    {
-        return rtrim(config('services.payos.base_url'), '/');
-    }
-
     private function assertConfigured(): void
     {
-        foreach (['client_id', 'api_key', 'checksum_key'] as $key) {
-            if (!config("services.payos.$key")) {
-                throw new DomainException('Chưa cấu hình PayOS (kiểm tra PAYOS_* trong .env).');
+        foreach (['bank_code', 'account_number', 'webhook_api_key'] as $key) {
+            if (trim((string) config("services.sepay.$key")) === '') {
+                throw new DomainException('Chưa cấu hình SePay (kiểm tra SEPAY_* trong .env).');
             }
         }
     }

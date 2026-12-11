@@ -31,7 +31,7 @@ class CheckoutRequest extends FormRequest
             'shipping_name'    => ['required', 'string', 'max:100'],
             'shipping_phone'   => ['required', 'regex:/^(0|\+84)[0-9]{9}$/'],
             'shipping_address' => ['required', 'string', 'min:10', 'max:500'],
-            'payment_method'   => ['required', 'in:cod,payos'],
+            'payment_method'   => ['required', 'in:cod,sepay'],
             'coupon_code'      => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9_-]+$/'],
             'note'             => ['nullable', 'string', 'max:500'],
         ];

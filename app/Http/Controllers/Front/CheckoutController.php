@@ -60,18 +60,18 @@ class CheckoutController extends Controller
                 ->with('success', 'Đặt hàng thành công! Mã đơn: ' . $order->order_code);
         }
 
-        // PayOS: tạo link thanh toán; lỗi -> hủy đơn (hoàn kho) + trả lại giỏ để user thử lại
+        // SePay: tạo QR VietQR động; lỗi cấu hình -> hủy đơn (hoàn kho) + trả lại giỏ để user thử lại
         try {
-            $payment = $this->payments->createPayosPayment($order);
+            $this->payments->createSepayPayment($order);
         } catch (Throwable $e) {
             report($e);
             $this->orders->cancel($order, true);
             $this->orders->restoreCart($order);
 
             return redirect()->route('checkout.index')
-                ->with('error', 'Không kết nối được cổng thanh toán. Vui lòng thử lại hoặc chọn thanh toán khi nhận hàng (COD).');
+                ->with('error', 'Không khởi tạo được mã QR thanh toán. Vui lòng thử lại hoặc chọn thanh toán khi nhận hàng (COD).');
         }
 
-        return redirect()->away($payment->payment_url);
+        return redirect()->route('payment.show', $order->order_code);
     }
 }
