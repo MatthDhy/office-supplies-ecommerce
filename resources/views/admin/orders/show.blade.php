@@ -6,11 +6,26 @@
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
     $methods = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'sepay' => 'Chuyển khoản VietQR (SePay)', 'payos' => 'Chuyển khoản online (PayOS cũ)'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thất bại'];
+    $needsRefund = $order->status === \App\Models\Order::CANCELLED && $order->payment_status === 'paid';
 @endphp
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">Đơn {{ $order->order_code }}</h1>
-    <a href="{{ route('admin.orders.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Danh sách</a>
+    <div class="d-flex gap-2">
+        <a href="{{ route('admin.orders.print', $order) }}" target="_blank" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-printer"></i> In phiếu giao hàng
+        </a>
+        <a href="{{ route('admin.orders.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Danh sách
+        </a>
+    </div>
 </div>
+
+@if ($needsRefund)
+    <div class="alert alert-danger d-flex align-items-center gap-2 mb-3">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <div><strong>Cần hoàn tiền thủ công:</strong> Đơn hàng đã hủy nhưng hệ thống ghi nhận khách <strong>đã thanh toán</strong> online. Vui lòng kiểm tra sao kê và hoàn tiền cho khách.</div>
+    </div>
+@endif
 
 <div class="row g-3">
     <div class="col-lg-8">
@@ -23,7 +38,7 @@
                     @forelse ($order->items as $item)
                         <tr>
                             <td>
-                                <img src="{{ $item->product?->image_url ?? asset('images/placeholder-product.svg') }}" alt="" width="40" height="40" class="rounded object-fit-cover me-2">
+                                <img src="{{ $item->product?->imageUrl(160) ?? asset('images/placeholder-product.svg') }}" alt="" width="40" height="40" class="rounded object-fit-cover me-2 border">
                                 {{ $item->product_name }}
                             </td>
                             <td class="text-end">{{ $money($item->unit_price) }}</td>
@@ -87,17 +102,31 @@
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-header bg-white fw-semibold">Cập nhật trạng thái</div>
             <div class="card-body">
-                @if (!empty($nextStatuses))
-                    <form method="POST" action="{{ route('admin.orders.status', $order) }}"
-                          onsubmit="return this.status.value !== 'cancelled' || confirm('Hủy đơn hàng này? Kho và mã giảm giá sẽ được hoàn lại.');">
-                        @csrf @method('PATCH')
-                        <select name="status" class="form-select mb-2">
-                            @foreach ($nextStatuses as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        <button class="btn btn-dark w-100">Cập nhật trạng thái</button>
-                    </form>
+                @if (!empty($advanceStatuses) || $canCancel)
+                    @foreach ($advanceStatuses as $nextCode => $nextLabel)
+                        <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="mb-2">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="status" value="{{ $nextCode }}">
+                            <button class="btn btn-dark w-100">
+                                <i class="bi bi-arrow-right-circle me-1"></i> Chuyển sang: {{ $nextLabel }}
+                            </button>
+                        </form>
+                    @endforeach
+
+                    @if ($canCancel)
+                        <hr class="my-3">
+                        <form method="POST" action="{{ route('admin.orders.status', $order) }}"
+                              onsubmit="return confirm('Hủy đơn hàng này? Kho và mã giảm giá sẽ được hoàn lại.');">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="status" value="{{ \App\Models\Order::CANCELLED }}">
+                            <label for="cancel_reason" class="form-label small text-muted mb-1">Lý do hủy (gửi vào email khách)</label>
+                            <input type="text" id="cancel_reason" name="cancel_reason" maxlength="255"
+                                   class="form-control form-control-sm mb-2" placeholder="VD: Khách hẹn giao lại / hết hàng...">
+                            <button class="btn btn-outline-danger w-100 btn-sm">
+                                <i class="bi bi-x-circle me-1"></i> Hủy đơn hàng
+                            </button>
+                        </form>
+                    @endif
                 @else
                     <p class="text-muted mb-0 small">Đơn hàng đã kết thúc, hoặc đang chờ thanh toán online nên chưa thể chuyển tiếp.</p>
                 @endif
@@ -109,7 +138,10 @@
             <div class="card-body small">
                 <div class="mb-2">
                     Tài khoản: {{ $order->user?->full_name ?? 'Khách' }}
-                    @if ($order->user) <br><span class="text-muted">{{ $order->user->email }}</span> @endif
+                    @if ($order->user)
+                        <br><span class="text-muted">{{ $order->user->email }}</span>
+                        <br><a href="{{ route('admin.users.show', $order->user) }}" class="small">Xem hồ sơ khách</a>
+                    @endif
                 </div>
                 <div><strong>{{ $order->shipping_name }}</strong></div>
                 <div>{{ $order->shipping_phone }}</div>

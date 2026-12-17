@@ -5,10 +5,10 @@
 @php $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫'; @endphp
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Mã giảm giá</h1>
-    <a href="{{ route('admin.coupons.create') }}" class="btn btn-dark"><i class="bi bi-plus-lg"></i> Thêm mã</a>
+    <a href="{{ route('admin.coupons.create') }}" class="btn btn-adm-gold"><i class="bi bi-plus-lg"></i> Thêm mã</a>
 </div>
 
-<form method="GET" class="row g-2 mb-3">
+<form method="GET" class="adm-filter-card row g-2">
     <div class="col-md-5"><input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Tìm theo mã"></div>
     <div class="col-md-3">
         <select name="status" class="form-select">
@@ -29,8 +29,20 @@
             <thead><tr><th>Mã</th><th>Loại &amp; mức giảm</th><th>Đơn tối thiểu</th><th>Đã dùng / Giới hạn</th><th>Hiệu lực</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
             <tbody>
             @forelse ($coupons as $c)
+                @php
+                    $runtimeBadge = match (true) {
+                        $c->status !== 'active' => ['Tạm tắt', 'bg-secondary'],
+                        $c->starts_at && now()->lt($c->starts_at) => ['Sắp diễn ra', 'bg-info text-dark'],
+                        $c->expires_at && now()->gt($c->expires_at) => ['Hết hạn', 'bg-danger'],
+                        $c->max_uses !== null && $c->used_count >= $c->max_uses => ['Hết lượt', 'bg-warning text-dark'],
+                        default => ['Đang hiệu lực', 'bg-success'],
+                    };
+                @endphp
                 <tr>
-                    <td class="fw-semibold">{{ $c->code }}</td>
+                    <td class="fw-semibold">
+                        {{ $c->code }}
+                        <div><span class="badge {{ $runtimeBadge[1] }}" style="font-size:10px">{{ $runtimeBadge[0] }}</span></div>
+                    </td>
                     <td>
                         @if ($c->type === 'percent')
                             {{ $c->value }}%
@@ -44,7 +56,14 @@
                     <td class="small text-nowrap">
                         {{ $c->starts_at?->format('d/m/Y H:i') ?? '—' }}<br>→ {{ $c->expires_at?->format('d/m/Y H:i') ?? '—' }}
                     </td>
-                    <td><span class="badge {{ $c->status === 'active' ? 'bg-success' : 'bg-secondary' }}">{{ $c->status === 'active' ? 'Hoạt động' : 'Tạm tắt' }}</span></td>
+                    <td>
+                        <form action="{{ route('admin.coupons.toggle-status', $c) }}" method="POST" class="d-inline">
+                            @csrf @method('PATCH')
+                            <button class="btn btn-sm {{ $c->status === 'active' ? 'btn-success' : 'btn-secondary' }}" title="Bấm để bật/tắt nhanh">
+                                {{ $c->status === 'active' ? 'Hoạt động' : 'Tạm tắt' }}
+                            </button>
+                        </form>
+                    </td>
                     <td class="text-end text-nowrap">
                         <a href="{{ route('admin.coupons.edit', $c) }}" class="btn btn-sm btn-outline-dark">Sửa</a>
                         <form action="{{ route('admin.coupons.destroy', $c) }}" method="POST" class="d-inline"

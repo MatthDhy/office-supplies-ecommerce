@@ -33,6 +33,21 @@
 
     <hr class="cat-rule">
 
+    @if (!empty($cart['notices']))
+        <div class="od-alert od-alert--danger mb-3" id="cart-notices-box" role="status">
+            <div>
+                <strong>Giỏ hàng vừa được cập nhật theo tồn kho mới nhất:</strong>
+                <ul class="mb-0 mt-1 ps-3">
+                    @foreach ($cart['notices'] as $notice)
+                        <li>{{ $notice }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    @else
+        <div class="od-alert od-alert--danger mb-3 d-none" id="cart-notices-box" role="status"></div>
+    @endif
+
     @if (empty($cart['items']))
         <div class="cat-empty" id="cart-empty-box">
             <i class="bi bi-bag" aria-hidden="true"></i>
@@ -56,7 +71,9 @@
                 <ul class="od-items" id="cart-items-list">
                     @foreach ($cart['items'] as $item)
                         <li class="od-item" data-id="{{ $item['product_id'] }}">
-                            <a href="{{ route('products.show', $item['slug']) }}" class="pc-photo od-item__img" tabindex="-1" aria-hidden="true">
+                            <a href="{{ route('products.show', $item['slug']) }}"
+                               class="pc-photo pc-bg-{{ $item['tone'] ?? 'soft' }} {{ !empty($item['cutout']) ? 'pc-photo--product' : 'pc-photo--cover' }} {{ !empty($item['image_blend']) ? 'pc-photo--multiply' : '' }} od-item__img"
+                               tabindex="-1" aria-hidden="true">
                                 <img src="{{ $item['image_url'] }}" alt="" loading="lazy">
                             </a>
 
@@ -154,6 +171,17 @@
         const items = cart.items || [];
         const subtotal = Number(cart.subtotal || 0);
         const count = Number(cart.count || 0);
+        const notices = cart.notices || [];
+
+        const $noticeBox = $('#cart-notices-box');
+        if (notices.length) {
+            const $ul = $('<ul class="mb-0 mt-1 ps-3"></ul>');
+            notices.forEach(n => $ul.append($('<li></li>').text(n)));
+            $noticeBox.empty()
+                .append('<div><strong>Giỏ hàng vừa được cập nhật theo tồn kho mới nhất:</strong></div>')
+                .find('div').append($ul);
+            $noticeBox.removeClass('d-none');
+        }
 
         setCartCount(count);
         $('#cart-page-count').text(count);

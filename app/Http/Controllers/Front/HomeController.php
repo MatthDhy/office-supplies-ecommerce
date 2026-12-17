@@ -11,9 +11,9 @@ class HomeController extends Controller
 {
     public function index()
     {
-        // with('category'): thẻ sản phẩm hiện tên danh mục, tránh query lặp (N+1)
-        $featured = Product::active()->featured()->with('category')->latest()->take(8)->get();
-        $newest   = Product::active()->with('category')->latest()->take(8)->get();
+        // with('category'): thẻ sản phẩm hiện tên danh mục, tránh query lặp (N+1) và lọc danh mục ẩn
+        $featured = Product::available()->featured()->with('category')->latest()->take(8)->get();
+        $newest   = Product::available()->with('category')->latest()->take(8)->get();
 
         // Khối "Ai cũng mê": tuyển chọn từ hàng mới, bỏ sản phẩm đã có ở khối "Đồ hay ho"
         $favorites = $newest->diff($featured)->values();
@@ -26,7 +26,7 @@ class HomeController extends Controller
             'featured'   => $featured,
             'newest'     => $newest,
             'favorites'  => $favorites,
-            'onSale'     => Product::active()->onSale()->with('category')->latest()->take(8)->get(),
+            'onSale'     => Product::available()->onSale()->with('category')->latest()->take(8)->get(),
         ]);
     }
 }

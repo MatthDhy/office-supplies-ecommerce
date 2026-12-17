@@ -1,5 +1,4 @@
-{{-- Footer dùng chung. $full = true (trang chủ) -> bản đầy đủ có cột liên kết + chữ thương hiệu cỡ lớn.
-     Mục chưa có route thì hiện chữ thường (không bấm được); có route rồi thì điền URL vào đúng chỗ. --}}
+{{-- Footer dùng chung. $full = true (trang chủ) -> bản đầy đủ có cột liên kết + chữ thương hiệu cỡ lớn. --}}
 @php
     $brand = 'PAPER CLUB';
     $full  = $full ?? false;
@@ -9,26 +8,29 @@
             ['Tất cả văn phòng phẩm', route('products.index')],
             ['Bút viết',              route('products.index', ['category' => 'but-viet'])],
             ['Sổ & giấy',             route('products.index', ['category' => 'vo-so-tay'])],
-            ['Bộ sưu tập',            null],
+            ['Đồ dùng văn phòng',     route('products.index', ['category' => 'do-dung-van-phong'])],
         ],
         $brand => [
-            ['Câu chuyện của chúng mình', null],
-            ['Liên hệ',                   null],
-            ['Instagram',                 null],
-            ['Facebook',                  null],
+            ['Câu chuyện của chúng mình', route('pages.show', 'gioi-thieu')],
+            ['Balo & Túi',                route('products.index', ['category' => 'balo-tui'])],
+            ['Dụng cụ học tập',           route('products.index', ['category' => 'dung-cu-hoc-tap'])],
+            ['Giấy in & Photo',           route('products.index', ['category' => 'giay-in-photo'])],
         ],
         'Hỗ trợ' => [
-            ['Câu hỏi thường gặp',  null],
-            ['Giao hàng & đổi trả', null],
-            ['Chính sách bảo mật',  null],
-            ['Điều khoản sử dụng',  null],
+            ['Câu hỏi thường gặp',  route('pages.show', 'cau-hoi-thuong-gap')],
+            ['Giao hàng & đổi trả', route('pages.show', 'giao-hang-doi-tra')],
+            ['Chính sách bảo mật',  route('pages.show', 'chinh-sach-bao-mat')],
+            ['Điều khoản sử dụng',  route('pages.show', 'dieu-khoan-su-dung')],
         ],
     ];
 
     $compact = [
         ['Cửa hàng', route('products.index')],
-        ['Bộ sưu tập', null], ['Giới thiệu', null], ['Liên hệ', null],
-        ['Câu hỏi thường gặp', null], ['Giao hàng & đổi trả', null], ['Bảo mật', null],
+        ['Giới thiệu', route('pages.show', 'gioi-thieu')],
+        ['Câu hỏi thường gặp', route('pages.show', 'cau-hoi-thuong-gap')],
+        ['Giao hàng & đổi trả', route('pages.show', 'giao-hang-doi-tra')],
+        ['Bảo mật', route('pages.show', 'chinh-sach-bao-mat')],
+        ['Điều khoản', route('pages.show', 'dieu-khoan-su-dung')],
     ];
 @endphp
 <footer class="pc-footer {{ $full ? 'pc-footer--full' : 'pc-footer--compact' }}">
@@ -38,7 +40,7 @@
                 <div class="pc-footer__brand">
                     <p class="pc-footer__slogan">Chừa chỗ cho ý tưởng.</p>
                     <p>Đồ hay cho bàn làm việc của bạn. Thêm chỗ cho điều đến tiếp theo.</p>
-                    <p class="pc-footer__mail">hello@paperclub.example</p>
+                    <p class="pc-footer__mail"><a href="mailto:hello@paperclub.example">hello@paperclub.example</a></p>
                 </div>
 
                 @foreach ($columns as $title => $items)
@@ -46,7 +48,7 @@
                         <h2 class="pc-footer__title">{{ $title }}</h2>
                         <ul>
                             @foreach ($items as [$label, $url])
-                                <li>@if ($url)<a href="{{ $url }}">{{ $label }}</a>@else<span>{{ $label }}</span>@endif</li>
+                                <li><a href="{{ $url }}">{{ $label }}</a></li>
                             @endforeach
                         </ul>
                     </nav>
@@ -56,7 +58,7 @@
             <p class="pc-footer__slogan">{{ $brand }} · Chừa chỗ cho ý tưởng.</p>
             <ul class="pc-footer__inline">
                 @foreach ($compact as [$label, $url])
-                    <li>@if ($url)<a href="{{ $url }}">{{ $label }}</a>@else<span>{{ $label }}</span>@endif</li>
+                    <li><a href="{{ $url }}">{{ $label }}</a></li>
                 @endforeach
             </ul>
         @endif

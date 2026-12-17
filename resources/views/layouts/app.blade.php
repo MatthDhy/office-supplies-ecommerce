@@ -17,7 +17,7 @@
 <body>
     @include('partials.header')
 
-    <main class="py-4">
+    <main class="pc-main">
         @yield('content')
     </main>
 

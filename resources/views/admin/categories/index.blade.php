@@ -4,10 +4,10 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Danh mục</h1>
-    <a href="{{ route('admin.categories.create') }}" class="btn btn-dark"><i class="bi bi-plus-lg"></i> Thêm danh mục</a>
+    <a href="{{ route('admin.categories.create') }}" class="btn btn-adm-gold"><i class="bi bi-plus-lg"></i> Thêm danh mục</a>
 </div>
 
-<form method="GET" class="row g-2 mb-3">
+<form method="GET" class="adm-filter-card row g-2">
     <div class="col-md-5"><input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Tìm theo tên hoặc slug"></div>
     <div class="col-md-3">
         <select name="status" class="form-select">
@@ -30,10 +30,21 @@
             @forelse ($categories as $c)
                 <tr>
                     <td>{{ $c->id }}</td>
-                    <td>{{ $c->name }}</td>
+                    <td class="fw-semibold">{{ $c->name }}</td>
                     <td class="text-muted">{{ $c->slug }}</td>
-                    <td>{{ $c->products_count }}</td>
-                    <td><span class="badge {{ $c->status === 'active' ? 'bg-success' : 'bg-secondary' }}">{{ $c->status === 'active' ? 'Hoạt động' : 'Ẩn' }}</span></td>
+                    <td>
+                        <a href="{{ route('admin.products.index', ['category' => $c->id]) }}" class="badge bg-light text-dark border text-decoration-none">
+                            {{ $c->products_count }} sản phẩm
+                        </a>
+                    </td>
+                    <td>
+                        <form action="{{ route('admin.categories.toggle-status', $c) }}" method="POST" class="d-inline">
+                            @csrf @method('PATCH')
+                            <button class="btn btn-sm {{ $c->status === 'active' ? 'btn-success' : 'btn-secondary' }}" title="Bấm để bật/ẩn danh mục">
+                                {{ $c->status === 'active' ? 'Hoạt động' : 'Ẩn' }}
+                            </button>
+                        </form>
+                    </td>
                     <td class="text-end text-nowrap">
                         <a href="{{ route('admin.categories.edit', $c) }}" class="btn btn-sm btn-outline-dark">Sửa</a>
                         <form action="{{ route('admin.categories.destroy', $c) }}" method="POST" class="d-inline"

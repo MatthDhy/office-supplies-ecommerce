@@ -23,13 +23,14 @@
     display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px;
     border: var(--pc-border); border-radius: 999px; background: var(--color-white);
     color: var(--color-ink); font: 600 13px var(--font-ui); text-decoration: none;
+    transition: background-color .15s, transform .15s;
 }
-.od-tab:hover { background: var(--color-soft); color: var(--color-ink); }
+.od-tab:hover { background: var(--color-butter); color: var(--color-ink); transform: translateY(-1px); }
 .od-tab.is-active { background: var(--color-ink); color: var(--color-white); }
 
 /* ---------- Danh sách đơn ---------- */
 .od-list { display: grid; gap: 16px; }
-.od-card { display: grid; gap: 16px; padding: 20px 24px; border: var(--pc-border); border-radius: var(--radius-card); background: var(--color-white); }
+.od-card { display: grid; gap: 14px; padding: 18px 22px; border: var(--pc-border); border-radius: var(--radius-card); background: var(--color-white); box-shadow: 0 3px 0 rgba(23, 23, 23, .08); }
 .od-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .od-code { margin: 0 0 2px; font: 800 18px/1.3 var(--font-display); letter-spacing: .02em; }
 .od-card__meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; }
@@ -78,7 +79,7 @@
 .od-item__sum { margin: 0; font-weight: 700; white-space: nowrap; }
 
 .od-side { display: grid; gap: 16px; }
-.od-box { padding: 20px; border: var(--pc-border); border-radius: var(--radius-card); background: var(--color-white); }
+.od-box { padding: 18px 20px; border: var(--pc-border); border-radius: var(--radius-card); background: var(--color-white); box-shadow: 0 3px 0 rgba(23, 23, 23, .08); }
 .od-sum { margin: 0 0 12px; display: grid; gap: 8px; }
 .od-sum div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .od-sum dt { font-weight: 400; }

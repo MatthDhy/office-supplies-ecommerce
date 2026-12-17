@@ -1,0 +1,305 @@
+/* =====================================================================
+   PAPER CLUB ADMIN — Theme Trắng · Vàng Ấm · Xanh Forest
+   ===================================================================== */
+:root {
+    --adm-forest: #1B4332;
+    --adm-forest-mid: #2D6A4F;
+    --adm-forest-dark: #133024;
+    --adm-forest-soft: #EAF4EE;
+
+    --adm-gold: #E9C46A;
+    --adm-gold-hover: #DFB54E;
+    --adm-gold-soft: #FDF5DC;
+    --adm-gold-ink: #7A5600;
+
+    --adm-bg: #FBF9F4;
+    --adm-surface: #FFFFFF;
+    --adm-border: #E4EAE5;
+    --adm-ink: #16231C;
+    --adm-muted: #5C6D63;
+}
+
+body.adm-body {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--adm-bg);
+    background-image: none;
+    color: var(--adm-ink);
+    -webkit-font-smoothing: antialiased;
+}
+
+body.adm-body :focus-visible {
+    outline: 2.5px solid var(--adm-forest-mid);
+    outline-offset: 2px;
+}
+
+/* ---------- Mobile Header ---------- */
+.adm-mobile-bar {
+    background: var(--adm-forest);
+    border-bottom: 2px solid var(--adm-gold);
+}
+
+/* ---------- Sidebar Xanh Forest ---------- */
+.adm-sidebar {
+    --bs-offcanvas-width: 256px;
+    --bs-offcanvas-bg: var(--adm-forest);
+    background: linear-gradient(180deg, var(--adm-forest) 0%, var(--adm-forest-dark) 100%) !important;
+    border-right: 1px solid rgba(233, 196, 106, .18);
+}
+@media (min-width: 992px) {
+    .adm-sidebar {
+        width: 250px;
+        min-height: 100vh;
+        flex-shrink: 0;
+        position: sticky;
+        top: 0;
+        align-self: flex-start;
+    }
+}
+
+.adm-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #FFFFFF;
+    text-decoration: none;
+}
+.adm-brand:hover { color: #FFFFFF; }
+.adm-brand__badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--adm-gold);
+    color: var(--adm-forest-dark);
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 800;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+}
+.adm-brand__title { font-weight: 700; font-size: 15px; line-height: 1.2; letter-spacing: .01em; }
+.adm-brand__sub { font-size: 11px; color: rgba(255, 255, 255, .68); }
+
+.adm-nav-group {
+    margin: 14px 10px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgba(233, 196, 106, .82);
+}
+
+.adm-sidebar .nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border-left: 3px solid transparent;
+    color: rgba(255, 255, 255, .78);
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.adm-sidebar .nav-link:hover {
+    background: rgba(255, 255, 255, .09);
+    color: #FFFFFF;
+}
+.adm-sidebar .nav-link.active {
+    background: rgba(233, 196, 106, .16);
+    border-left-color: var(--adm-gold);
+    color: #FFF8E7;
+    font-weight: 600;
+}
+
+.adm-sidebar-foot {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, .14);
+}
+
+/* ---------- Topbar nội bộ ---------- */
+.adm-main { min-width: 0; }
+.adm-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    margin-bottom: 20px;
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-border);
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(27, 67, 50, .04);
+}
+.adm-topbar__crumb {
+    font-size: 12px;
+    color: var(--adm-muted);
+    font-weight: 500;
+}
+.adm-topbar__user {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 5px;
+    border-radius: 999px;
+    background: var(--adm-bg);
+    border: 1px solid var(--adm-border);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+.adm-topbar__avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--adm-gold);
+    color: var(--adm-forest-dark);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+/* ---------- Cards, Filters & KPI ---------- */
+body.adm-body .card {
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-border) !important;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(27, 67, 50, .04) !important;
+}
+body.adm-body .card-header {
+    background: var(--adm-surface) !important;
+    border-bottom: 1px solid var(--adm-border);
+    padding: 13px 18px;
+    border-top-left-radius: 14px !important;
+    border-top-right-radius: 14px !important;
+}
+
+.adm-filter-card {
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 8px rgba(27, 67, 50, .03);
+}
+
+.adm-kpi {
+    position: relative;
+    overflow: hidden;
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+.adm-kpi:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(27, 67, 50, .08) !important;
+}
+.adm-kpi::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: var(--adm-forest);
+}
+.adm-kpi--gold::before { background: var(--adm-gold); }
+.adm-kpi__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+.adm-kpi__icon--forest { background: var(--adm-forest-soft); color: var(--adm-forest); }
+.adm-kpi__icon--gold   { background: var(--adm-gold-soft); color: var(--adm-gold-ink); }
+.adm-kpi__val { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--adm-ink); }
+
+/* ---------- Buttons (Forest & Warm Gold) ---------- */
+body.adm-body .btn-dark,
+body.adm-body .btn-adm-primary {
+    background-color: var(--adm-forest);
+    border-color: var(--adm-forest);
+    color: #FFFFFF;
+    font-weight: 600;
+}
+body.adm-body .btn-dark:hover,
+body.adm-body .btn-adm-primary:hover {
+    background-color: var(--adm-forest-mid);
+    border-color: var(--adm-forest-mid);
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(27, 67, 50, .2);
+}
+
+body.adm-body .btn-outline-dark {
+    border-color: var(--adm-forest);
+    color: var(--adm-forest);
+    font-weight: 500;
+}
+body.adm-body .btn-outline-dark:hover {
+    background-color: var(--adm-forest);
+    border-color: var(--adm-forest);
+    color: #FFFFFF;
+}
+
+.btn-adm-gold {
+    background-color: var(--adm-gold);
+    border-color: var(--adm-gold);
+    color: var(--adm-forest-dark);
+    font-weight: 700;
+}
+.btn-adm-gold:hover {
+    background-color: var(--adm-gold-hover);
+    border-color: var(--adm-gold-hover);
+    color: var(--adm-forest-dark);
+    box-shadow: 0 4px 12px rgba(233, 196, 106, .35);
+}
+
+/* ---------- Tables, Forms & Pagination ---------- */
+body.adm-body .table thead th {
+    background-color: #F3F6F3;
+    color: #46584E;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    border-bottom: 1px solid var(--adm-border);
+    padding: 11px 14px;
+    white-space: nowrap;
+}
+body.adm-body .table tbody td {
+    padding: 12px 14px;
+    border-color: #EDF1EE;
+    font-variant-numeric: tabular-nums;
+}
+body.adm-body .table-hover > tbody > tr:hover > * {
+    background-color: #F6FAF7;
+}
+
+body.adm-body .form-control,
+body.adm-body .form-select {
+    border-color: #D5DDD7;
+    border-radius: 9px;
+}
+body.adm-body .form-control:focus,
+body.adm-body .form-select:focus {
+    border-color: var(--adm-forest-mid);
+    box-shadow: 0 0 0 .2rem rgba(27, 67, 50, .14);
+}
+
+body.adm-body .pagination .page-link {
+    color: var(--adm-forest);
+    border-color: var(--adm-border);
+}
+body.adm-body .pagination .page-item.active .page-link {
+    background-color: var(--adm-forest);
+    border-color: var(--adm-forest);
+    color: #FFFFFF;
+}
+
+body.adm-body a:not(.btn):not(.nav-link):not(.page-link):not(.adm-brand) {
+    color: var(--adm-forest-mid);
+}
+body.adm-body a:not(.btn):not(.nav-link):not(.page-link):not(.adm-brand):hover {
+    color: var(--adm-forest);
+}

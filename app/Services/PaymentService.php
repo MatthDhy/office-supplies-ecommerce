@@ -6,6 +6,7 @@ use App\Mail\OrderRefundAlertMail;
 use App\Mail\PaymentReceivedMail;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PaymentEvent;
 use App\Models\User;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
@@ -19,6 +20,7 @@ use Throwable;
  * SePay / VietQR động theo từng đơn hàng.
  * NGUYÊN TẮC: chỉ webhook từ SePay (đã verify Header Authorization: Apikey + khớp mã đơn + khớp số tiền)
  * mới được đánh dấu "paid". Tuyệt đối không dùng QR tĩnh chung hoặc tin dữ liệu từ trình duyệt.
+ * Mọi webhook hợp lệ đều được ghi nhận vào bảng `payment_events` để Admin đối soát bất thường.
  */
 class PaymentService
 {
@@ -107,8 +109,16 @@ class PaymentService
             throw new InvalidArgumentException('Unauthorized webhook.');
         }
 
+        $sepayId = isset($payload['id']) && $payload['id'] !== '' ? (string) $payload['id'] : null;
+        $transactionId = $sepayId !== null
+            ? 'sepay_' . $sepayId
+            : (filled($payload['referenceCode'] ?? null) ? (string) $payload['referenceCode'] : null);
+        $amount = (int) round((float) ($payload['transferAmount'] ?? 0));
+        $transferType = strtolower((string) ($payload['transferType'] ?? ''));
+
         // Chỉ xử lý giao dịch tiền vào
-        if (strtolower((string) ($payload['transferType'] ?? '')) !== 'in') {
+        if ($transferType !== 'in') {
+            $this->recordEvent($payload, PaymentEvent::STATUS_IGNORED, 'Bỏ qua giao dịch không phải tiền vào (transferType=' . ($transferType ?: 'empty') . ').');
             return;
         }
 
@@ -118,28 +128,23 @@ class PaymentService
         $incomingSub = trim((string) ($payload['subAccount'] ?? ''));
         if ($expectedAcc !== '' && $incomingAcc !== '' && $incomingAcc !== $expectedAcc && $incomingSub !== $expectedAcc) {
             Log::warning('SePay: số tài khoản nhận không khớp cấu hình', [
-                'expected' => $expectedAcc,
+                'expected'      => $expectedAcc,
                 'accountNumber' => $incomingAcc,
-                'subAccount' => $incomingSub,
+                'subAccount'    => $incomingSub,
             ]);
+            $this->recordEvent($payload, PaymentEvent::STATUS_IGNORED, "Khác số tài khoản nhận (nhận {$incomingAcc}, cấu hình {$expectedAcc}).");
             return;
         }
 
         $orderCode = $this->extractOrderCode($payload);
         if (!$orderCode) {
             Log::info('SePay: bỏ qua giao dịch không chứa mã đơn hàng', [
-                'sepay_id' => $payload['id'] ?? null,
+                'sepay_id' => $sepayId,
                 'content'  => $payload['content'] ?? null,
             ]);
+            $this->recordEvent($payload, PaymentEvent::STATUS_UNMATCHED, 'Nội dung chuyển khoản không chứa mã đơn hợp lệ.');
             return;
         }
-
-        $sepayId = $payload['id'] ?? null;
-        $transactionId = ($sepayId !== null && $sepayId !== '')
-            ? 'sepay_' . $sepayId
-            : (filled($payload['referenceCode'] ?? null) ? (string) $payload['referenceCode'] : null);
-
-        $amount = (int) round((float) ($payload['transferAmount'] ?? 0));
 
         $this->markPaid($orderCode, $amount, $transactionId, $payload);
     }
@@ -180,13 +185,14 @@ class PaymentService
     {
         DB::transaction(function () use ($orderCode, $amount, $transactionId, $raw) {
             if ($transactionId !== null && Payment::where('transaction_id', $transactionId)->exists()) {
-                return; // giao dịch SePay này đã xử lý trước đó -> bỏ qua
+                return; // retry cùng 1 giao dịch SePay đã xử lý -> bỏ qua im lặng
             }
 
             // Khóa order TRƯỚC rồi mới khóa payment (cùng thứ tự với OrderService::cancel -> chống deadlock)
             $order = Order::where('order_code', $orderCode)->lockForUpdate()->first();
             if (!$order) {
                 Log::warning('SePay: không tìm thấy đơn hàng khớp mã', ['order_code' => $orderCode]);
+                $this->recordEvent($raw, PaymentEvent::STATUS_UNMATCHED, "Không tìm thấy đơn hàng mã {$orderCode}.", null, $orderCode);
                 return;
             }
 
@@ -198,11 +204,26 @@ class PaymentService
 
             if (!$payment) {
                 Log::warning('SePay: đơn hàng chưa có bản ghi payment SePay', ['order_code' => $orderCode]);
+                $this->recordEvent($raw, PaymentEvent::STATUS_UNMATCHED, 'Đơn hàng chưa khởi tạo giao dịch SePay.', $order->id, $orderCode, (int) $order->total_amount);
                 return;
             }
 
             if ($payment->status === 'paid') {
-                return; // đơn đã thanh toán trước đó -> idempotent
+                // Giao dịch MỚI (transaction_id khác) vào đơn ĐÃ thanh toán trước đó => khách chuyển 2 lần!
+                Log::warning('SePay: phát hiện chuyển khoản lần 2 cho đơn đã thanh toán', [
+                    'order_code'     => $orderCode,
+                    'amount'         => $amount,
+                    'transaction_id' => $transactionId,
+                ]);
+                $this->recordEvent(
+                    $raw,
+                    PaymentEvent::STATUS_ALREADY_PAID,
+                    'Đơn đã thanh toán trước đó nhưng nhận thêm giao dịch mới — cần đối soát hoàn tiền trùng.',
+                    $order->id,
+                    $orderCode,
+                    (int) $payment->amount
+                );
+                return;
             }
 
             if ($amount !== (int) $payment->amount) {
@@ -212,6 +233,14 @@ class PaymentService
                     'expected'   => (int) $payment->amount,
                     'sepay_id'   => $raw['id'] ?? null,
                 ]);
+                $this->recordEvent(
+                    $raw,
+                    PaymentEvent::STATUS_AMOUNT_MISMATCH,
+                    'Số tiền chuyển (' . number_format($amount, 0, ',', '.') . '₫) không khớp số tiền đơn (' . number_format((int) $payment->amount, 0, ',', '.') . '₫).',
+                    $order->id,
+                    $orderCode,
+                    (int) $payment->amount
+                );
                 return;
             }
 
@@ -226,6 +255,15 @@ class PaymentService
                 // Khách chuyển khoản sau khi đơn đã hủy/hết hạn: ghi nhận tiền, KHÔNG hồi sinh đơn -> admin hoàn tiền thủ công
                 $order->update(['payment_status' => 'paid']);
                 Log::warning('SePay: thanh toán cho đơn đã hủy, cần hoàn tiền thủ công', ['order' => $order->order_code]);
+
+                $this->recordEvent(
+                    $raw,
+                    PaymentEvent::STATUS_LATE_PAYMENT,
+                    'Khách chuyển khoản sau khi đơn đã hủy/hết hạn — cần hoàn tiền thủ công.',
+                    $order->id,
+                    $orderCode,
+                    (int) $payment->amount
+                );
 
                 $orderId = $order->id;
                 DB::afterCommit(function () use ($orderId, $amount, $transactionId) {
@@ -261,6 +299,15 @@ class PaymentService
                 'expires_at'     => null,
             ]);
 
+            $this->recordEvent(
+                $raw,
+                PaymentEvent::STATUS_PROCESSED,
+                'Xác nhận thanh toán tự động thành công.',
+                $order->id,
+                $orderCode,
+                (int) $payment->amount
+            );
+
             $orderId = $order->id;
             DB::afterCommit(function () use ($orderId) {
                 $fresh = Order::with('user', 'items', 'coupon')->find($orderId);
@@ -278,6 +325,35 @@ class PaymentService
                 }
             });
         }, 3);
+    }
+
+    private function recordEvent(
+        array $payload,
+        string $status,
+        string $note,
+        ?int $orderId = null,
+        ?string $orderCode = null,
+        ?int $expectedAmount = null
+    ): void {
+        $sepayId = isset($payload['id']) && $payload['id'] !== '' ? (string) $payload['id'] : null;
+        $transactionId = $sepayId !== null
+            ? 'sepay_' . $sepayId
+            : (filled($payload['referenceCode'] ?? null) ? (string) $payload['referenceCode'] : null);
+
+        PaymentEvent::create([
+            'order_id'        => $orderId,
+            'order_code'      => $orderCode,
+            'sepay_id'        => $sepayId,
+            'transaction_id'  => $transactionId,
+            'transfer_type'   => strtolower((string) ($payload['transferType'] ?? 'unknown')),
+            'amount'          => max(0, (int) round((float) ($payload['transferAmount'] ?? 0))),
+            'expected_amount' => $expectedAmount,
+            'account_number'  => isset($payload['accountNumber']) ? (string) $payload['accountNumber'] : null,
+            'content'         => isset($payload['content']) ? (string) $payload['content'] : null,
+            'status'          => $status,
+            'note'            => mb_substr($note, 0, 250),
+            'raw_payload'     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        ]);
     }
 
     private function assertConfigured(): void

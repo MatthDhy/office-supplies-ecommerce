@@ -7,9 +7,12 @@
     <div class="row g-3">
         <div class="col-md-6">
             <label class="form-label">Mã giảm giá <span class="text-danger">*</span></label>
-            <input type="text" name="code" maxlength="50" value="{{ old('code', $c?->code) }}" class="form-control text-uppercase @error('code') is-invalid @enderror">
+            <div class="input-group">
+                <input type="text" id="coupon-code-input" name="code" maxlength="50" value="{{ old('code', $c?->code) }}" class="form-control text-uppercase @error('code') is-invalid @enderror">
+                <button type="button" class="btn btn-outline-dark" id="btn-gen-coupon">Sinh mã</button>
+            </div>
             <div class="form-text">Chỉ gồm chữ, số, gạch ngang và gạch dưới. Tự chuyển thành chữ in hoa.</div>
-            @error('code') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            @error('code') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
         </div>
         <div class="col-md-3">
             <label class="form-label">Loại <span class="text-danger">*</span></label>
@@ -83,3 +86,16 @@
         <a href="{{ route('admin.coupons.index') }}" class="btn btn-outline-secondary">Hủy</a>
     </div>
 </form>
+
+@push('scripts')
+<script>
+$('#btn-gen-coupon').on('click', function () {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = 'PC-';
+    for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    $('#coupon-code-input').val(code).trigger('focus');
+});
+</script>
+@endpush

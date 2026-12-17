@@ -2,10 +2,15 @@
 
 namespace App\Providers;
 
+use App\Models\Order;
+use App\Models\PaymentEvent;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,6 +23,43 @@ class AppServiceProvider extends ServiceProvider
     {
         // $products->links() mặc định ra Tailwind -> đổi sang Bootstrap 5 cho khớp giao diện
         Paginator::useBootstrapFive();
+
+        // Chia sẻ danh sách ID sản phẩm đã yêu thích (1 query duy nhất mỗi request) cho thẻ sản phẩm
+        View::composer([
+            'partials.product-card',
+            'front.home',
+            'front.products.index',
+            'front.products._grid',
+            'front.products.show',
+        ], function ($view): void {
+            $req = request();
+            if (!$req->attributes->has('vpp_wishlist_ids')) {
+                $ids = Auth::check()
+                    ? Auth::user()->wishlistProducts()->pluck('products.id')->all()
+                    : [];
+                $req->attributes->set('vpp_wishlist_ids', $ids);
+            }
+
+            $view->with('wishlistIds', $req->attributes->get('vpp_wishlist_ids', []));
+        });
+
+        // Chia sẻ số cảnh báo cho sidebar Admin (đơn cần hoàn tiền & sự kiện webhook bất thường)
+        View::composer('layouts.admin', function ($view): void {
+            try {
+                $refundCount = Order::where('status', Order::CANCELLED)
+                    ->where('payment_status', 'paid')
+                    ->count();
+                $anomalyCount = PaymentEvent::anomalies()->count();
+            } catch (Throwable) {
+                $refundCount = 0;
+                $anomalyCount = 0;
+            }
+
+            $view->with([
+                'adminRefundNeededCount'   => $refundCount,
+                'adminPaymentAnomalyCount' => $anomalyCount,
+            ]);
+        });
 
         // Mail đặt lại mật khẩu tiếng Việt cho Password Broker chuẩn Laravel
         ResetPassword::toMailUsing(function (object $notifiable, string $token): MailMessage {

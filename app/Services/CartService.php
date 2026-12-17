@@ -60,35 +60,62 @@ class CartService
     }
 
     /**
-     * Dữ liệu đầy đủ để hiển thị / checkout. Tự loại sản phẩm đã inactive/xóa/hết hàng.
-     * @return array{items: array, subtotal: int, count: int}
+     * Dữ liệu đầy đủ để hiển thị / checkout. Tự loại sản phẩm đã inactive/xóa/danh mục ẩn/hết hàng
+     * và trả danh sách thông báo thay đổi (`notices`) để UI báo cho khách hàng.
+     *
+     * @return array{items: array, subtotal: int, count: int, notices: array<int, string>}
      */
     public function detail(): array
     {
         $cart     = $this->raw();
-        $products = Product::active()->whereIn('id', array_keys($cart))->get()->keyBy('id');
+        $ids      = array_keys($cart);
+        $products = $ids
+            ? Product::available()->with('category:id,name,slug')->whereIn('id', $ids)->get()->keyBy('id')
+            : collect();
+
+        $allKnown = $ids
+            ? Product::withTrashed()->whereIn('id', $ids)->pluck('name', 'id')
+            : collect();
 
         $items = [];
         $subtotal = 0;
         $clean = [];
+        $notices = [];
 
-        foreach ($cart as $id => $qty) {
+        foreach ($cart as $id => $requestedQty) {
+            $requestedQty = (int) $requestedQty;
             $p = $products->get($id);
-            if (!$p || $p->stock < 1) {
-                continue; // sản phẩm không còn bán -> bỏ khỏi giỏ
+            if (!$p) {
+                $name = $allKnown->get($id);
+                $notices[] = $name
+                    ? "Sản phẩm \"{$name}\" đã ngừng bán hoặc thuộc danh mục tạm ẩn và đã được gỡ khỏi giỏ."
+                    : 'Một sản phẩm không còn khả dụng đã được gỡ khỏi giỏ hàng.';
+                continue;
             }
-            $qty = min($qty, $p->stock); // giảm cho khớp tồn kho
+            if ($p->stock < 1) {
+                $notices[] = "Sản phẩm \"{$p->name}\" hiện đã hết hàng và được gỡ khỏi giỏ.";
+                continue;
+            }
+
+            $qty = min($requestedQty, $p->stock);
+            if ($qty < $requestedQty) {
+                $notices[] = "Sản phẩm \"{$p->name}\" chỉ còn {$p->stock} trong kho, số lượng trong giỏ đã được điều chỉnh.";
+            }
+
             $line = $p->final_price * $qty;
 
             $items[] = [
-                'product_id' => $p->id,
-                'name'       => $p->name,
-                'slug'       => $p->slug,
-                'image_url'  => $p->image_url,
-                'unit_price' => $p->final_price,
-                'quantity'   => $qty,
-                'stock'      => $p->stock,
-                'subtotal'   => $line,
+                'product_id'  => $p->id,
+                'name'        => $p->name,
+                'slug'        => $p->slug,
+                'image_url'   => $p->imageUrl(160),
+                'tone'        => $p->tone,
+                'image_blend' => $p->image_blend,
+                'cutout'      => $p->has_cutout_style,
+                'unit_price'  => $p->final_price,
+                'quantity'    => $qty,
+                'stock'       => $p->stock,
+                'subtotal'    => $line,
             ];
             $subtotal += $line;
             $clean[$id] = $qty;
@@ -98,16 +125,21 @@ class CartService
             $this->save($clean); // đồng bộ lại session nếu có thay đổi
         }
 
-        return ['items' => $items, 'subtotal' => $subtotal, 'count' => array_sum($clean)];
+        return [
+            'items'    => $items,
+            'subtotal' => $subtotal,
+            'count'    => array_sum($clean),
+            'notices'  => $notices,
+        ];
     }
 
     /* ---------------- helpers ---------------- */
 
     private function findBuyable(int $productId): Product
     {
-        $product = Product::active()->find($productId);
+        $product = Product::available()->find($productId);
         if (!$product) {
-            throw new DomainException('Sản phẩm không tồn tại hoặc đã ngừng bán.');
+            throw new DomainException('Sản phẩm không tồn tại, đã ngừng bán hoặc danh mục đang ẩn.');
         }
         return $product;
     }

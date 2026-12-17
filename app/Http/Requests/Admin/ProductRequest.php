@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Product;
 use App\Support\SlugGenerator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
@@ -19,13 +20,17 @@ class ProductRequest extends FormRequest
     {
         $slug  = is_string($this->slug) ? trim($this->slug) : '';
         $brand = is_string($this->brand) ? trim($this->brand) : '';
+        $tone  = is_string($this->image_bg_tone) ? trim($this->image_bg_tone) : '';
 
         $this->merge([
-            'name'        => is_string($this->name) ? trim($this->name) : $this->name,
-            'slug'        => $slug !== '' ? Str::slug($slug) : null,
-            'brand'       => $brand !== '' ? $brand : null,
-            'is_featured' => $this->boolean('is_featured'),   // checkbox không tick -> false
-            'remove_image' => $this->boolean('remove_image'), // tick "Xóa ảnh hiện tại" -> true
+            'name'          => is_string($this->name) ? trim($this->name) : $this->name,
+            'slug'          => $slug !== '' ? Str::slug($slug) : null,
+            'brand'         => $brand !== '' ? $brand : null,
+            'image_bg_tone' => $tone !== '' ? $tone : null,
+            'is_featured'   => $this->boolean('is_featured'),
+            'remove_image'  => $this->boolean('remove_image'),
+            'image_blend'   => $this->boolean('image_blend'),
+            'auto_blend'    => $this->boolean('auto_blend'),
         ]);
     }
 
@@ -34,25 +39,29 @@ class ProductRequest extends FormRequest
         $id = $this->route('product')?->id;
 
         return [
-            'category_id' => ['required', 'integer', Rule::exists('categories', 'id')],
-            'name'        => ['required', 'string', 'max:200'],
-            'slug'        => ['nullable', 'string', 'max:220', Rule::unique('products', 'slug')->ignore($id)],
-            'description' => ['nullable', 'string', 'max:10000'],
-            'brand'       => ['nullable', 'string', 'max:100'],
-            'price'       => ['required', 'integer', 'min:1', 'max:100000000'],
-            'sale_price'  => ['nullable', 'integer', 'min:1', 'lt:price'],
-            'stock'       => ['required', 'integer', 'min:0', 'max:1000000'],
-            'image'       => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            'remove_image' => ['boolean'],
-            'is_featured' => ['boolean'],
-            'status'      => ['required', Rule::in(['active', 'inactive'])],
+            'category_id'    => ['required', 'integer', Rule::exists('categories', 'id')],
+            'name'           => ['required', 'string', 'max:200'],
+            'slug'           => ['nullable', 'string', 'max:220', Rule::unique('products', 'slug')->ignore($id)],
+            'description'    => ['nullable', 'string', 'max:10000'],
+            'brand'          => ['nullable', 'string', 'max:100'],
+            'price'          => ['required', 'integer', 'min:1', 'max:100000000'],
+            'sale_price'     => ['nullable', 'integer', 'min:1', 'lt:price'],
+            'stock'          => ['required', 'integer', 'min:0', 'max:1000000'],
+            'original_stock' => ['nullable', 'integer', 'min:0'],
+            'image'          => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=4000,max_height=4000'],
+            'remove_image'   => ['boolean'],
+            'image_blend'    => ['boolean'],
+            'auto_blend'     => ['boolean'],
+            'image_bg_tone'  => ['nullable', Rule::in(array_keys(Product::TONE_LABELS))],
+            'is_featured'    => ['boolean'],
+            'status'         => ['required', Rule::in(['active', 'inactive'])],
         ];
     }
 
-    /** Dữ liệu cột DB (đã bỏ 'image' và 'remove_image' — controller tự xử lý upload/xóa ảnh). */
+    /** Dữ liệu cột DB (đã bỏ trường phụ trợ upload/kiểm tra đồng thời). */
     public function payload(): array
     {
-        $data    = Arr::except($this->validated(), ['image', 'remove_image']);
+        $data    = Arr::except($this->validated(), ['image', 'remove_image', 'original_stock', 'auto_blend']);
         $current = $this->route('product');
 
         $data['slug'] = $data['slug'] ?? $current?->slug ?? SlugGenerator::unique('products', $data['name'], null, 220);
@@ -80,7 +89,9 @@ class ProductRequest extends FormRequest
             'stock.min'            => 'Tồn kho không được âm.',
             'image.image'          => 'File tải lên phải là hình ảnh.',
             'image.mimes'          => 'Ảnh chỉ nhận jpg, jpeg, png, webp.',
-            'image.max'            => 'Ảnh tối đa 2MB.',
+            'image.max'            => 'Ảnh tối đa 5MB.',
+            'image.dimensions'     => 'Ảnh tối đa 4000×4000px.',
+            'image_bg_tone.in'     => 'Tông màu nền không hợp lệ.',
             'status.required'      => 'Vui lòng chọn trạng thái.',
             'status.in'            => 'Trạng thái không hợp lệ.',
         ];

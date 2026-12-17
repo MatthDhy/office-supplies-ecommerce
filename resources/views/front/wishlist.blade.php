@@ -38,12 +38,13 @@
             @foreach ($products as $p)
                 @php $soldOut = $p->stock < 1; @endphp
                 <article class="wl-card" data-id="{{ $p->id }}">
-                    <a href="{{ route('products.show', $p->slug) }}" class="pc-photo wl-card__img" tabindex="-1" aria-hidden="true">
-                        <img src="{{ $p->image_url }}" alt="" loading="lazy">
+                    <x-product-image :product="$p" size="400" class="wl-card__img"
+                                     :href="route('products.show', $p->slug)"
+                                     tabindex="-1" aria-hidden="true">
                         @if ($p->is_on_sale)
                             <span class="pc-badge-sale">SALE</span>
                         @endif
-                    </a>
+                    </x-product-image>
 
                     <p class="pc-card__meta">
                         {{ collect([$p->category ? mb_strtoupper($p->category->name) : null, $p->brand])->filter()->implode(' · ') }}

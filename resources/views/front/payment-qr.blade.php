@@ -154,21 +154,50 @@
         var cdTimer = setInterval(tick, 1000);
     }
 
-    // Tự động kiểm tra trạng thái thanh toán mỗi 3 giây
+    // Tự động kiểm tra trạng thái thanh toán mỗi 3 giây (có cảnh báo khi mất mạng & tự phục hồi)
     const statusUrl = @json(route('payment.status', $order->order_code));
-    const poll = setInterval(() => {
-        $.getJSON(statusUrl).done(res => {
-            const d = res.data || {};
-            if (d.payment_status === 'paid') {
-                clearInterval(poll);
-                toast('Thanh toán thành công! Đang chuyển trang...', 'success');
-                setTimeout(() => { window.location.href = d.redirect; }, 900);
-            } else if (d.status === 'cancelled') {
-                clearInterval(poll);
-                window.location.href = d.redirect;
-            }
-        });
-    }, 3000);
+    const $pollBox = $('#qr-poll-status');
+    let failCount = 0;
+
+    const setPollOnline = () => {
+        if (failCount > 0) {
+            failCount = 0;
+            $pollBox.removeClass('od-alert--danger').addClass('od-alert--info')
+                .html('<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span>Đang chờ xác nhận chuyển khoản từ ngân hàng...</span>');
+        }
+    };
+
+    const setPollOffline = () => {
+        $pollBox.removeClass('od-alert--info').addClass('od-alert--danger')
+            .html('<i class="bi bi-wifi-off me-2" aria-hidden="true"></i><span>Mất kết nối mạng, hệ thống đang tự thử lại... Nếu bạn đã chuyển khoản, đơn hàng vẫn sẽ tự động xác nhận ở máy chủ.</span>');
+    };
+
+    window.addEventListener('offline', setPollOffline);
+    window.addEventListener('online', () => checkStatus());
+
+    function checkStatus() {
+        $.getJSON(statusUrl)
+            .done(res => {
+                setPollOnline();
+                const d = res.data || {};
+                if (d.payment_status === 'paid') {
+                    clearInterval(poll);
+                    toast('Thanh toán thành công! Đang chuyển trang...', 'success');
+                    setTimeout(() => { window.location.href = d.redirect; }, 900);
+                } else if (d.status === 'cancelled') {
+                    clearInterval(poll);
+                    window.location.href = d.redirect;
+                }
+            })
+            .fail(() => {
+                failCount++;
+                if (failCount >= 2 || !navigator.onLine) {
+                    setPollOffline();
+                }
+            });
+    }
+
+    const poll = setInterval(checkStatus, 3000);
 })();
 </script>
 @endpush

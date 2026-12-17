@@ -4,7 +4,7 @@
 @section('content')
 <h1 class="h3 mb-3">Đánh giá</h1>
 
-<form method="GET" class="row g-2 mb-3">
+<form method="GET" class="adm-filter-card row g-2">
     <div class="col-md-4"><input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Tìm theo nhận xét, sản phẩm, người dùng"></div>
     <div class="col-md-2">
         <select name="status" class="form-select">
@@ -34,8 +34,20 @@
             <tbody>
             @forelse ($reviews as $r)
                 <tr>
-                    <td>{{ $r->product?->name ?? 'Đã xóa' }}</td>
-                    <td>{{ $r->user?->full_name ?? 'Khách' }}</td>
+                    <td>
+                        @if ($r->product)
+                            <a href="{{ route('admin.products.edit', $r->product) }}" class="text-decoration-none fw-semibold">{{ $r->product->name }}</a>
+                        @else
+                            <span class="text-muted">Đã xóa</span>
+                        @endif
+                    </td>
+                    <td>
+                        @if ($r->user)
+                            <a href="{{ route('admin.users.show', $r->user) }}" class="text-decoration-none">{{ $r->user->full_name }}</a>
+                        @else
+                            Khách
+                        @endif
+                    </td>
                     <td class="text-nowrap">{{ $r->rating }}/5 <i class="bi bi-star-fill text-warning"></i></td>
                     <td style="max-width:320px" class="text-break">{{ $r->comment }}</td>
                     <td><span class="badge {{ $r->status === 'visible' ? 'bg-success' : 'bg-secondary' }}">{{ $r->status === 'visible' ? 'Đang hiện' : 'Đã ẩn' }}</span></td>

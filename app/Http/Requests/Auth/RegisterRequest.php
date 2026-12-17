@@ -16,7 +16,7 @@ class RegisterRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:100'],
             'email'     => ['required', 'email', 'max:150', 'unique:users,email'],
             'phone'     => ['nullable', 'string', 'max:20'],
-            'password'  => ['required', 'confirmed', Password::min(6)],
+            'password'  => ['required', 'confirmed', Password::min(8)],
         ];
     }
 
@@ -28,7 +28,7 @@ class RegisterRequest extends FormRequest
             'email.unique'       => 'Email này đã được đăng ký.',
             'password.required'  => 'Vui lòng nhập mật khẩu.',
             'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
-            'password.min'       => 'Mật khẩu tối thiểu 6 ký tự.',
+            'password.min'       => 'Mật khẩu tối thiểu 8 ký tự.',
         ];
     }
 }

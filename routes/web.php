@@ -7,6 +7,7 @@ use App\Http\Controllers\Front\CheckoutController;
 use App\Http\Controllers\Front\CouponController;
 use App\Http\Controllers\Front\HomeController;
 use App\Http\Controllers\Front\OrderController;
+use App\Http\Controllers\Front\PageController;
 use App\Http\Controllers\Front\PaymentController;
 use App\Http\Controllers\Front\ProductController;
 use App\Http\Controllers\Front\ProfileController;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');                              // [A]
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');        // [B] list + search + filter + sort
 Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show'); // [B]
+Route::get('/info/{slug}', [PageController::class, 'show'])->name('pages.show');               // [B]
 
 // ============ CART (session, guest cũng dùng được) ============ [A]
 Route::prefix('cart')->name('cart.')->controller(CartController::class)->group(function () {

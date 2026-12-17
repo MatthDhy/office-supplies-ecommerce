@@ -1,18 +1,26 @@
-@php $p = $product ?? null; @endphp
+@php
+    $p = $product ?? null;
+    $categoryTones = $categories->mapWithKeys(fn ($c) => [$c->id => \App\Models\Product::TONES[$c->slug] ?? 'soft'])->all();
+    $initialTone = old('image_bg_tone', $p?->image_bg_tone) ?: ($p ? $p->tone : 'soft');
+    $initialBlend = (bool) old('image_blend', $p?->image_blend ?? false);
+@endphp
 <form method="POST" action="{{ $p ? route('admin.products.update', $p) : route('admin.products.store') }}"
-      enctype="multipart/form-data" class="card card-body border-0 shadow-sm" style="max-width:860px">
+      enctype="multipart/form-data" class="card card-body border-0 shadow-sm" style="max-width:920px">
     @csrf
-    @if ($p) @method('PUT') @endif
+    @if ($p)
+        @method('PUT')
+        <input type="hidden" name="original_stock" value="{{ old('original_stock', $p->stock) }}">
+    @endif
 
     <div class="row g-3">
         <div class="col-md-8">
             <label class="form-label">Tên sản phẩm <span class="text-danger">*</span></label>
-            <input type="text" name="name" maxlength="200" value="{{ old('name', $p?->name) }}" class="form-control @error('name') is-invalid @enderror">
+            <input type="text" name="name" id="prod-name" maxlength="200" value="{{ old('name', $p?->name) }}" class="form-control @error('name') is-invalid @enderror">
             @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
         <div class="col-md-4">
             <label class="form-label">Danh mục <span class="text-danger">*</span></label>
-            <select name="category_id" class="form-select @error('category_id') is-invalid @enderror">
+            <select name="category_id" id="prod-category" class="form-select @error('category_id') is-invalid @enderror">
                 <option value="">-- Chọn danh mục --</option>
                 @foreach ($categories as $cat)
                     <option value="{{ $cat->id }}" @selected((int) old('category_id', $p?->category_id) === $cat->id)>{{ $cat->name }}</option>
@@ -23,7 +31,7 @@
 
         <div class="col-md-6">
             <label class="form-label">Slug</label>
-            <input type="text" name="slug" maxlength="220" value="{{ old('slug', $p?->slug) }}" class="form-control @error('slug') is-invalid @enderror">
+            <input type="text" name="slug" id="prod-slug" maxlength="220" value="{{ old('slug', $p?->slug) }}" class="form-control @error('slug') is-invalid @enderror">
             <div class="form-text">Để trống sẽ tự sinh theo tên (hoặc giữ slug cũ khi sửa).</div>
             @error('slug') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
@@ -35,34 +43,65 @@
 
         <div class="col-12">
             <label class="form-label">Mô tả</label>
-            <textarea name="description" rows="5" maxlength="10000" class="form-control @error('description') is-invalid @enderror">{{ old('description', $p?->description) }}</textarea>
+            <textarea name="description" rows="4" maxlength="10000" class="form-control @error('description') is-invalid @enderror">{{ old('description', $p?->description) }}</textarea>
             @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
 
         <div class="col-md-4">
             <label class="form-label">Giá gốc (₫) <span class="text-danger">*</span></label>
-            <input type="number" name="price" min="1" step="1" value="{{ old('price', $p?->price) }}" class="form-control @error('price') is-invalid @enderror">
+            <input type="number" name="price" id="prod-price" min="1" step="1" value="{{ old('price', $p?->price) }}" class="form-control @error('price') is-invalid @enderror">
             @error('price') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
         <div class="col-md-4">
-            <label class="form-label">Giá khuyến mãi (₫)</label>
-            <input type="number" name="sale_price" min="1" step="1" value="{{ old('sale_price', $p?->sale_price) }}" class="form-control @error('sale_price') is-invalid @enderror">
+            <label class="form-label d-flex justify-content-between">
+                <span>Giá khuyến mãi (₫)</span>
+                <span class="badge bg-dark d-none" id="sale-percent-badge"></span>
+            </label>
+            <input type="number" name="sale_price" id="prod-sale" min="1" step="1" value="{{ old('sale_price', $p?->sale_price) }}" class="form-control @error('sale_price') is-invalid @enderror">
             <div class="form-text">Phải nhỏ hơn giá gốc. Để trống nếu không giảm.</div>
             @error('sale_price') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
 
-        {{-- Ô tồn kho tách riêng (id="stock-field") để sau này Leader chuyển sang readonly + nút nhập kho --}}
         <div class="col-md-4" id="stock-field">
             <label class="form-label">Tồn kho <span class="text-danger">*</span></label>
             <input type="number" name="stock" min="0" step="1" value="{{ old('stock', $p?->stock ?? 0) }}" class="form-control @error('stock') is-invalid @enderror">
+            @if ($p)
+                <div class="form-text">Tồn kho được bảo vệ chống ghi đè khi có đơn phát sinh lúc bạn đang sửa.</div>
+            @endif
             @error('stock') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
 
-        <div class="col-md-8">
-            <label class="form-label">Ảnh sản phẩm</label>
-            <input type="file" name="image" id="image-input" accept=".jpg,.jpeg,.png,.webp" class="form-control @error('image') is-invalid @enderror">
-            <div class="form-text">JPG, PNG hoặc WebP, tối đa 2MB.</div>
-            @error('image') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        {{-- Khối Upload Ảnh & Hòa Nền Pastel --}}
+        <div class="col-md-7">
+            <label class="form-label">Ảnh sản phẩm (tự chuẩn hóa WebP 3 kích cỡ)</label>
+            <div id="image-dropzone" class="border rounded-3 p-3 bg-light" style="border-style:dashed !important;">
+                <input type="file" name="image" id="image-input" accept=".jpg,.jpeg,.png,.webp" class="form-control @error('image') is-invalid @enderror">
+                <div class="form-text mt-1">Kéo-thả ảnh, chọn file hoặc nhấn <code>Ctrl+V</code> dán ảnh từ clipboard (JPG/PNG/WebP ≤ 5MB, ≤ 4000px).</div>
+            </div>
+            @error('image') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+
+            <div class="row g-2 mt-2">
+                <div class="col-sm-6">
+                    <label class="form-label small mb-1" for="image_bg_tone">Tông nền pastel</label>
+                    <select name="image_bg_tone" id="image_bg_tone" class="form-select form-select-sm">
+                        <option value="">Tự động theo danh mục</option>
+                        @foreach (\App\Models\Product::TONE_LABELS as $toneKey => $toneLabel)
+                            <option value="{{ $toneKey }}" @selected(old('image_bg_tone', $p?->image_bg_tone) === $toneKey)>{{ $toneLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-sm-6 d-flex flex-column justify-content-end gap-1">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="image_blend" id="image_blend" value="1" @checked($initialBlend)>
+                        <label class="form-check-label small" for="image_blend">Hòa nền trắng vào pastel (multiply)</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="auto_blend" id="auto_blend" value="1" @checked(old('auto_blend', !$p))>
+                        <label class="form-check-label small text-muted" for="auto_blend">Tự bật hòa nền nếu ảnh mới có nền trắng</label>
+                    </div>
+                </div>
+            </div>
+
             <button type="button" id="image-clear" class="btn btn-sm btn-outline-secondary mt-2 d-none">Bỏ ảnh vừa chọn</button>
             @if ($p && $p->image)
                 <div class="form-check mt-2" id="remove-image-wrap">
@@ -71,14 +110,16 @@
                 </div>
             @endif
         </div>
-        <div class="col-md-4">
-            @if ($p)
-                <div class="small text-muted mb-1" id="image-label">Ảnh hiện tại</div>
-                <img id="image-preview" src="{{ $p->image_url }}" alt="" class="rounded border" style="width:120px;height:120px;object-fit:cover">
-            @else
-                <div class="small text-muted mb-1" id="image-label">Xem trước</div>
-                <img id="image-preview" src="" alt="" class="rounded border d-none" style="width:120px;height:120px;object-fit:cover">
-            @endif
+
+        <div class="col-md-5 d-flex flex-column align-items-start">
+            <div class="small text-muted mb-1" id="image-label">Xem trước trên thẻ sản phẩm</div>
+            <div id="image-preview-box"
+                 class="pc-photo pc-photo--product pc-bg-{{ $initialTone }} {{ $initialBlend ? 'pc-photo--multiply' : '' }}"
+                 style="width:180px;height:180px;">
+                <img id="image-preview"
+                     src="{{ $p ? $p->imageUrl(400) : asset('images/placeholder-product.svg') }}"
+                     alt="Xem trước ảnh sản phẩm">
+            </div>
         </div>
 
         <div class="col-md-6">
@@ -106,46 +147,94 @@
 @push('scripts')
 <script>
 (function () {
-    const $input   = $('#image-input');
-    const $preview = $('#image-preview');
-    const $label   = $('#image-label');
-    const $clear   = $('#image-clear');
-    const $remove  = $('#remove_image');
+    const categoryTones = @json($categoryTones);
+    const placeholder   = @json(asset('images/placeholder-product.svg'));
+    const isEdit        = @json((bool) $p);
+
+    const $input      = $('#image-input');
+    const $preview    = $('#image-preview');
+    const $previewBox = $('#image-preview-box');
+    const $label      = $('#image-label');
+    const $clear      = $('#image-clear');
+    const $remove     = $('#remove_image');
+    const $blend      = $('#image_blend');
+    const $tone       = $('#image_bg_tone');
+    const $category   = $('#prod-category');
+    const $name       = $('#prod-name');
+    const $slug       = $('#prod-slug');
+    const $price      = $('#prod-price');
+    const $sale       = $('#prod-sale');
+    const $saleBadge  = $('#sale-percent-badge');
+
     const originalSrc   = $preview.attr('src');
     const originalLabel = $label.text();
-    const hadImage = "{{ $p && $p->image ? '1' : '0' }}" === '1';
-    const placeholder   = "{{ $p ? 'https://placehold.co/400x400?text=' . urlencode($p->name) : '' }}";
+    let slugEdited = isEdit || $slug.val().trim() !== '';
     let blobUrl = null;
+
+    function slugify(str) {
+        return String(str || '')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+
+    function syncPreviewStyle() {
+        const chosenTone = $tone.val() || categoryTones[$category.val()] || 'soft';
+        $previewBox
+            .removeClass('pc-bg-pink pc-bg-mint pc-bg-butter pc-bg-lavender pc-bg-peach pc-bg-soft')
+            .addClass('pc-bg-' + chosenTone)
+            .toggleClass('pc-photo--multiply', $blend.is(':checked'));
+    }
+
+    function syncSaleBadge() {
+        const p = Number($price.val() || 0);
+        const s = Number($sale.val() || 0);
+        if (p > 0 && s > 0 && s < p) {
+            const pct = Math.round((1 - s / p) * 100);
+            $saleBadge.removeClass('d-none').text('-' + pct + '%');
+        } else {
+            $saleBadge.addClass('d-none').text('');
+        }
+    }
+
+    function setFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        blobUrl = URL.createObjectURL(file);
+        $preview.attr('src', blobUrl);
+        $label.text('Ảnh mới chọn (xem trước trên nền pastel)');
+        $clear.removeClass('d-none');
+        $remove.prop('checked', false);
+    }
 
     function resetPreview() {
         if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
         $label.text(originalLabel);
-        if (hadImage) {
-            $preview.attr('src', $remove.is(':checked') ? placeholder : originalSrc).removeClass('d-none');
-        } else {
-            $preview.attr('src', '').addClass('d-none');
-        }
+        $preview.attr('src', $remove.is(':checked') ? placeholder : originalSrc);
     }
 
-    $input.on('change', function () {
-        const file = this.files && this.files[0];
-        if (!file || !file.type.startsWith('image/')) return;
-        if (blobUrl) URL.revokeObjectURL(blobUrl);
-        blobUrl = URL.createObjectURL(file);
-        $preview.attr('src', blobUrl).removeClass('d-none');
-        $label.text('Ảnh mới chọn (xem trước)');
-        $clear.removeClass('d-none');
-        $remove.prop('checked', false);   // đã chọn ảnh mới thì không cần "xóa ảnh"
+    $name.on('input', function () {
+        if (!slugEdited) $slug.val(slugify($(this).val()));
+    });
+    $slug.on('input', function () {
+        slugEdited = $(this).val().trim() !== '';
     });
 
-    // Bỏ file vừa chọn nhầm (chưa lưu)
+    $price.add($sale).on('input', syncSaleBadge);
+    $tone.add($category).add($blend).on('change', syncPreviewStyle);
+    syncPreviewStyle();
+    syncSaleBadge();
+
+    $input.on('change', function () {
+        if (this.files && this.files[0]) setFile(this.files[0]);
+    });
+
     $clear.on('click', function () {
         $input.val('');
         $clear.addClass('d-none');
         resetPreview();
     });
 
-    // Tick "Xóa ảnh hiện tại": hủy file đã chọn + hiện ảnh placeholder
     $remove.on('change', function () {
         if (this.checked) {
             $input.val('');
@@ -154,6 +243,43 @@
         resetPreview();
         if (this.checked) $label.text('Ảnh sẽ bị xóa khi lưu');
     });
+
+    // Kéo-thả & dán clipboard Ctrl+V
+    const dropzone = document.getElementById('image-dropzone');
+    if (dropzone && window.DataTransfer) {
+        ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, e => {
+            e.preventDefault();
+            dropzone.classList.add('border-dark');
+        }));
+        ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, e => {
+            e.preventDefault();
+            dropzone.classList.remove('border-dark');
+        }));
+        dropzone.addEventListener('drop', e => {
+            const file = e.dataTransfer?.files?.[0];
+            if (file && file.type.startsWith('image/')) {
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                $input[0].files = dt.files;
+                setFile(file);
+            }
+        });
+        document.addEventListener('paste', e => {
+            const items = e.clipboardData?.items || [];
+            for (const item of items) {
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) {
+                        const dt = new DataTransfer();
+                        dt.items.add(file);
+                        $input[0].files = dt.files;
+                        setFile(file);
+                    }
+                    break;
+                }
+            }
+        });
+    }
 })();
 </script>
 @endpush

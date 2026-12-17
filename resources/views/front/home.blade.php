@@ -17,11 +17,12 @@
     $img = fn (string $file) => asset('images/home/' . $file);
 
     // 4 ô "Tìm thứ bạn cần": nội dung tuyển chọn tĩnh, mỗi ô trỏ tới 1 danh mục (slug) trong DB
+    $tones = \App\Models\Product::TONES;
     $tiles = [
-        ['label' => 'Sổ & giấy',      'slug' => 'vo-so-tay',         'img' => 'notebook.jpg', 'tone' => 'mint'],
-        ['label' => 'Bút viết',       'slug' => 'but-viet',          'img' => 'pens.jpg',      'tone' => 'pink'],
-        ['label' => 'Góc làm việc',   'slug' => 'do-dung-van-phong', 'img' => 'desk_essential.jpg',      'tone' => 'butter'],
-        ['label' => 'Dụng cụ vẽ',     'slug' => 'dung-cu-hoc-tap',   'img' => 'art_creative.jpg',       'tone' => 'lavender'],
+        ['label' => 'Sổ & giấy',      'slug' => 'vo-so-tay',         'img' => 'notebook.jpg',       'tone' => $tones['vo-so-tay'] ?? 'mint'],
+        ['label' => 'Bút viết',       'slug' => 'but-viet',          'img' => 'pens.jpg',           'tone' => $tones['but-viet'] ?? 'pink'],
+        ['label' => 'Góc làm việc',   'slug' => 'do-dung-van-phong', 'img' => 'desk_essential.jpg', 'tone' => $tones['do-dung-van-phong'] ?? 'butter'],
+        ['label' => 'Dụng cụ vẽ',     'slug' => 'dung-cu-hoc-tap',   'img' => 'art_creative.jpg',   'tone' => $tones['dung-cu-hoc-tap'] ?? 'lavender'],
     ];
 @endphp
 

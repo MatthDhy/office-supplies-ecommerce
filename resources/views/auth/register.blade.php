@@ -27,6 +27,7 @@
                         <input id="reg-{{ $name }}" type="{{ $type }}" name="{{ $name }}"
                                value="{{ $type === 'password' ? '' : old($name) }}"
                                autocomplete="{{ $auto }}"
+                               @if ($name === 'password') placeholder="Tối thiểu 8 ký tự" @endif
                                class="pc-auth__input @error($name) is-invalid @enderror">
                         @error($name) <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                     </div>

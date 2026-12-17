@@ -23,7 +23,7 @@ class WishlistController extends Controller
     public function index(Request $request)
     {
         $products = $request->user()->wishlistProducts()
-            ->active()
+            ->available()
             ->with('category:id,name,slug')
             ->orderByDesc('wishlists.created_at')
             ->paginate(12);
@@ -45,8 +45,8 @@ class WishlistController extends Controller
             $user->wishlistProducts()->detach($productId);
             $added = false;
         } else {
-            // Chưa có -> chỉ cho thêm sản phẩm đang bán
-            $product = Product::active()->find($productId);
+            // Chưa có -> chỉ cho thêm sản phẩm đang bán và danh mục đang hiện
+            $product = Product::available()->find($productId);
             if (!$product) {
                 return $this->fail('Sản phẩm không tồn tại hoặc đã ngừng bán.', 404);
             }

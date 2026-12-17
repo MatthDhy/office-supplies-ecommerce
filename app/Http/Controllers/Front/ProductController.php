@@ -34,10 +34,8 @@ class ProductController extends Controller
     {
         $f = $this->filters($request);
 
-        $query = Product::active()
+        $query = Product::available()
             ->with('category')
-            // Sản phẩm thuộc danh mục đang ẩn thì không hiển thị ngoài cửa hàng
-            ->whereHas('category', fn ($c) => $c->active())
             ->when($f['q'] !== '', function ($q) use ($f) {
                 $like = '%' . addcslashes($f['q'], '%_\\') . '%';
                 $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('brand', 'like', $like));
@@ -70,7 +68,7 @@ class ProductController extends Controller
         $data = [
             'products'     => $products,
             'categories'  => $categories,
-            'brands'      => Product::active()->whereNotNull('brand')->distinct()->orderBy('brand')->pluck('brand'),
+            'brands'       => Product::available()->whereNotNull('brand')->distinct()->orderBy('brand')->pluck('brand'),
             'filters'     => $f,
             'categoryName' => $categoryName,
             'chips'       => $chips,
@@ -118,7 +116,7 @@ class ProductController extends Controller
         }
 
         // 5. 4 sản phẩm cùng danh mục để gợi ý
-        $related = Product::active()
+        $related = Product::available()
             ->with('category')
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)

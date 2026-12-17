@@ -7,10 +7,11 @@
 }
 
 .pc-auth__card {
-    padding: 32px;
+    padding: 28px;
     border: var(--pc-border);
     border-radius: var(--radius-card);
     background: var(--color-white);
+    box-shadow: 0 4px 0 var(--color-ink);
 }
 
 .pc-auth__eyebrow {

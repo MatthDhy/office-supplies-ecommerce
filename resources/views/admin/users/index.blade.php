@@ -4,7 +4,7 @@
 @section('content')
 <h1 class="h3 mb-3">Người dùng</h1>
 
-<form method="GET" class="row g-2 mb-3">
+<form method="GET" class="adm-filter-card row g-2">
     <div class="col-md-5"><input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Tìm theo tên, email hoặc SĐT"></div>
     <div class="col-md-3">
         <select name="status" class="form-select">

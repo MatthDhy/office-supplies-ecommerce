@@ -35,6 +35,19 @@
 
     <hr class="cat-rule">
 
+    @if (!empty($cart['notices']))
+        <div class="od-alert od-alert--danger mb-3" role="status">
+            <div>
+                <strong>Lưu ý giỏ hàng vừa được cập nhật theo tồn kho:</strong>
+                <ul class="mb-0 mt-1 ps-3">
+                    @foreach ($cart['notices'] as $notice)
+                        <li>{{ $notice }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('checkout.store') }}" id="checkout-form" class="od-layout">
         @csrf
         <input type="hidden" name="coupon_code" id="co-coupon-hidden" value="{{ $initCoupon }}">
@@ -159,6 +172,7 @@
                         <input type="text" id="co-coupon-input" value="{{ $initCoupon }}"
                                class="form-control text-uppercase" placeholder="Nhập mã giảm giá">
                         <button type="button" class="btn btn-dark" id="btn-apply-coupon">Áp dụng</button>
+                        <button type="button" class="btn btn-outline-secondary {{ $initCoupon === '' ? 'd-none' : '' }}" id="btn-remove-coupon" title="Bỏ mã giảm giá">Bỏ mã</button>
                     </div>
                     <div class="small mt-1 d-none" id="co-coupon-msg"></div>
                     @error('coupon_code') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
@@ -210,17 +224,17 @@
         $('#shipping_address').val($r.data('address'));
     });
 
-    function resetCoupon() {
+    function resetCoupon(clearInput = false) {
         $('#co-coupon-hidden').val('');
+        if (clearInput) $('#co-coupon-input').val('');
+        $('#btn-remove-coupon').addClass('d-none');
         $('#co-discount-row').addClass('d-none');
         $('#co-shipping').text(baseShip > 0 ? fmt(baseShip) : 'Miễn phí');
         $('#co-total').text(fmt(baseSubtotal + baseShip));
     }
 
-    // Áp mã giảm giá AJAX (chỉ để xem trước; backend OrderService luôn tính lại)
-    $('#btn-apply-coupon').on('click', function () {
-        const code = String($('#co-coupon-input').val() || '').trim().toUpperCase();
-        const $btn = $(this);
+    function applyCoupon(code, silentFail = false) {
+        const $btn = $('#btn-apply-coupon');
         const $msg = $('#co-coupon-msg');
 
         if (!code) {
@@ -230,11 +244,12 @@
         }
 
         $btn.prop('disabled', true);
-        ajaxCall('POST', applyUrl, { code })
+        const req = $.ajax({ url: applyUrl, method: 'POST', data: { code } })
             .done(res => {
                 const d = res.data || {};
                 $('#co-coupon-hidden').val(d.code);
                 $('#co-coupon-input').val(d.code);
+                $('#btn-remove-coupon').removeClass('d-none');
                 $('#co-coupon-label').text(`(${d.code})`);
                 $('#co-discount').text('-' + fmt(d.discount));
                 $('#co-discount-row').removeClass('d-none');
@@ -242,15 +257,42 @@
                 $('#co-total').text(fmt(d.total));
                 $msg.removeClass('d-none text-danger').addClass('text-success').text(res.message);
             })
-            .fail(() => {
+            .fail(xhr => {
                 resetCoupon();
-                $msg.addClass('d-none');
+                const err = xhr.responseJSON?.message || 'Mã giảm giá không hợp lệ.';
+                if (!silentFail) {
+                    toast(err, 'danger');
+                }
+                $msg.removeClass('d-none text-success').addClass('text-danger').text(err);
             })
             .always(() => $btn.prop('disabled', false));
+
+        return req;
+    }
+
+    // Áp mã giảm giá AJAX (chỉ để xem trước; backend OrderService luôn tính lại)
+    $('#btn-apply-coupon').on('click', function () {
+        const code = String($('#co-coupon-input').val() || '').trim().toUpperCase();
+        applyCoupon(code);
     });
 
-    // Chống bấm đúp khi đặt hàng
+    $('#btn-remove-coupon').on('click', function () {
+        resetCoupon(true);
+        $('#co-coupon-msg').addClass('d-none').text('');
+    });
+
+    // Tự đồng bộ lại hiển thị giảm giá nếu form vừa reload do lỗi validation
+    const initialCoupon = String($('#co-coupon-hidden').val() || '').trim().toUpperCase();
+    if (initialCoupon !== '') {
+        applyCoupon(initialCoupon, true);
+    }
+
+    // Chống bấm đúp + tự đồng bộ mã nếu khách gõ xong rồi bấm Đặt hàng ngay
     $('#checkout-form').on('submit', function () {
+        const typedCode = String($('#co-coupon-input').val() || '').trim().toUpperCase();
+        if (typedCode !== '' && String($('#co-coupon-hidden').val() || '').trim() === '') {
+            $('#co-coupon-hidden').val(typedCode);
+        }
         const $btn = $('#btn-submit-order');
         if ($btn.prop('disabled')) return false;
         $btn.prop('disabled', true).text('Đang xử lý...');

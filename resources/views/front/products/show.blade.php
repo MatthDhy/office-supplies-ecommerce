@@ -36,12 +36,11 @@
     {{-- ============ THÔNG TIN CHÍNH ============ --}}
     <section class="pd-main">
         <div class="pd-media">
-            <div class="pc-photo pd-photo">
-                <img src="{{ $product->image_url }}" alt="{{ $product->name }}">
+            <x-product-image :product="$product" size="800" class="pd-photo" :alt="$product->name" loading="eager">
                 @if ($product->is_on_sale)
                     <span class="pc-badge-sale">SALE{{ $discount > 0 ? ' -' . $discount . '%' : '' }}</span>
                 @endif
-            </div>
+            </x-product-image>
         </div>
 
         <div class="pd-info">

@@ -63,6 +63,15 @@ class CategoryController extends Controller
         return redirect()->route('admin.categories.index')->with('success', 'Đã cập nhật danh mục.');
     }
 
+    /** PATCH /admin/categories/{category}/toggle-status */
+    public function toggleStatus(Category $category)
+    {
+        $next = $category->status === 'active' ? 'inactive' : 'active';
+        $category->update(['status' => $next]);
+
+        return back()->with('success', $next === 'active' ? 'Đã bật hiển thị danh mục.' : 'Đã ẩn danh mục.');
+    }
+
     /** DELETE /admin/categories/{category} — còn sản phẩm (kể cả đã xóa mềm) thì KHÔNG xóa */
     public function destroy(Category $category)
     {

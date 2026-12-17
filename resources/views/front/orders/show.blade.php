@@ -82,9 +82,7 @@
                         $reviewed  = in_array($item->product_id, $reviewedProductIds, true);
                     @endphp
                     <li class="od-item">
-                        <div class="pc-photo od-item__img">
-                            <img src="{{ $product?->image_url ?? asset('images/placeholder-product.svg') }}" alt="" loading="lazy">
-                        </div>
+                        <x-product-image :product="$product" size="160" class="od-item__img" />
 
                         <div class="od-item__body">
                             <p class="od-item__name">

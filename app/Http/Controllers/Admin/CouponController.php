@@ -62,6 +62,15 @@ class CouponController extends Controller
         return redirect()->route('admin.coupons.index')->with('success', 'Đã cập nhật mã giảm giá.');
     }
 
+    /** PATCH /admin/coupons/{coupon}/toggle-status */
+    public function toggleStatus(Coupon $coupon)
+    {
+        $next = $coupon->status === 'active' ? 'inactive' : 'active';
+        $coupon->update(['status' => $next]);
+
+        return back()->with('success', $next === 'active' ? 'Đã kích hoạt mã giảm giá.' : 'Đã tạm tắt mã giảm giá.');
+    }
+
     /** DELETE /admin/coupons/{coupon} — đã từng dùng thì chỉ chuyển inactive (giữ lịch sử order_coupons) */
     public function destroy(Coupon $coupon)
     {

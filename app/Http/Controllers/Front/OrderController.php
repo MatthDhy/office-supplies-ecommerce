@@ -94,7 +94,13 @@ class OrderController extends Controller
         }
 
         try {
-            $this->orders->cancel($order, true, 'Khách hàng yêu cầu hủy đơn');   // true = từ chối nếu đã thanh toán online
+            $this->orders->cancel(
+                $order,
+                true,
+                'Khách hàng yêu cầu hủy đơn',
+                true,
+                [Order::PENDING, Order::CONFIRMED]
+            );   // true = từ chối nếu đã thanh toán online; kiểm lại status sau lockForUpdate
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
         }

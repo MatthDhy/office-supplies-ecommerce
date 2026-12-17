@@ -1,7 +1,7 @@
 /* Trang tài khoản. Tiền tố .pf-; .cat-crumb/.cat-head/.cat-rule dùng lại từ catalog.css */
 
-.pf-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; padding-bottom: 80px; }
-.pf-box { padding: 24px; border: var(--pc-border); border-radius: var(--radius-card); background: var(--color-white); }
+.pf-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-bottom: 64px; }
+.pf-box { padding: 22px; border: var(--pc-border); border-radius: var(--radius-card); background: var(--color-white); box-shadow: 0 3px 0 rgba(23, 23, 23, .08); }
 .pf-h2 { margin: 0 0 20px; font: 800 clamp(20px, 2vw, 26px)/1.15 var(--font-display); text-transform: uppercase; }
 .pf-count { font-size: .6em; font-weight: 600; color: var(--color-muted); }
 

@@ -54,6 +54,7 @@ $(document).on('click', '.btn-wishlist', function () {
     const $btn = $(this).prop('disabled', true);
     ajaxCall('POST', $btn.data('url'), { product_id: $btn.data('id') })
         .done(res => {
+            $btn.attr('aria-pressed', res.data.added ? 'true' : 'false');
             $btn.find('i').toggleClass('bi-heart', !res.data.added).toggleClass('bi-heart-fill', res.data.added);
             toast(res.message);
         })

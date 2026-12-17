@@ -110,13 +110,13 @@ curl -i -X POST http://127.0.0.1:8081/payment/sepay/webhook -H "Authorization: A
 1. Trên trang quản trị SePay, liên kết tài khoản ngân hàng nhận tiền và bật nhận diện mã thanh toán với tiền tố **`DH`** (khớp `SEPAY_CODE_PREFIX=DH`).
 2. Tạo Webhook với kiểu xác thực **API Key** và dán đúng giá trị `SEPAY_WEBHOOK_API_KEY`.
 3. URL Webhook:
-   - Nếu SePay chấp nhận IP/HTTP trực tiếp: `http://<IP_VPS>:8081/payment/sepay/webhook`.
-   - **Nếu SePay yêu cầu HTTPS hoặc khi test local chưa có domain**, dùng Cloudflare Quick Tunnel (`cloudflared`) trỏ tạm vào cổng `8081`:
+   - **Lưu ý quan trọng**: Tài liệu SePay yêu cầu URL webhook phải sử dụng **HTTPS** (không gửi webhook tới `http://IP`).
+   - Khi VPS chưa gắn tên miền/TLS và đang test ở cổng `:8081`, dùng Cloudflare Quick Tunnel (`cloudflared`) trỏ tạm vào cổng `8081`:
      ```bash
      # Chạy thử nghiệm để lấy URL https://*.trycloudflare.com
      cloudflared tunnel --url http://127.0.0.1:8081
      ```
-     Lấy URL `https://xxxx.trycloudflare.com/payment/sepay/webhook` dán vào cấu hình Webhook của SePay. *(Lưu ý: Quick Tunnel đổi URL mỗi lần khởi động lại; muốn cố định lâu dài cần cấu hình Named Tunnel hoặc gắn tên miền).*
+     Lấy URL `https://xxxx.trycloudflare.com/payment/sepay/webhook` dán vào cấu hình Webhook của SePay. *(Lưu ý: Quick Tunnel đổi URL mỗi lần khởi động lại; muốn cố định lâu dài cần cấu hình Named Tunnel hoặc gắn tên miền + TLS).*
 
 ---
 

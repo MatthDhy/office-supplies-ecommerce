@@ -72,15 +72,24 @@ class OrderService
 
     /**
      * Hủy đơn: hoàn kho + hoàn lượt coupon + đóng payment pending.
-     * @param bool        $unpaidOnly true => từ chối nếu đơn đã thanh toán online (dùng cho user hủy / hết hạn)
-     * @param string|null $reason     Lý do hủy hiển thị trong email thông báo
-     * @param bool        $notify     Có gửi OrderStatusMail sau khi commit hay không
+     * @param bool        $unpaidOnly      true => từ chối nếu đơn đã thanh toán online (dùng cho user hủy / hết hạn)
+     * @param string|null $reason          Lý do hủy hiển thị trong email thông báo
+     * @param bool        $notify          Có gửi OrderStatusMail sau khi commit hay không
+     * @param array|null  $allowedStatuses Danh sách trạng thái cho phép hủy (kiểm sau lockForUpdate chống race condition)
      */
-    public function cancel(Order $order, bool $unpaidOnly = false, ?string $reason = null, bool $notify = true): Order
-    {
-        DB::transaction(function () use ($order, $unpaidOnly, $reason, $notify) {
+    public function cancel(
+        Order $order,
+        bool $unpaidOnly = false,
+        ?string $reason = null,
+        bool $notify = true,
+        ?array $allowedStatuses = null
+    ): Order {
+        $lockedOrder = DB::transaction(function () use ($order, $unpaidOnly, $reason, $notify, $allowedStatuses) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
+            if ($allowedStatuses !== null && !in_array($locked->status, $allowedStatuses, true)) {
+                throw new DomainException('Đơn hàng đã được xử lý, không thể tự hủy ở trạng thái hiện tại.');
+            }
             if (!$locked->canChangeTo(Order::CANCELLED)) {
                 throw new DomainException('Đơn hàng không thể hủy ở trạng thái hiện tại.');
             }
@@ -123,9 +132,11 @@ class OrderService
                     }
                 });
             }
+
+            return $locked;
         }, 3);
 
-        return $order->refresh();
+        return $lockedOrder->refresh();
     }
 
     /** Hủy các đơn chuyển khoản online (SePay) quá hạn thanh toán (gọi từ lệnh orders:cancel-expired). Trả về số đơn đã hủy. */
@@ -138,7 +149,7 @@ class OrderService
             ->where('status', Order::PENDING)
             ->whereNotNull('expires_at')
             ->where('expires_at', '<', now())
-            ->each(function (Order $order) use (&$count) {
+            ->eachById(function (Order $order) use (&$count) {
                 try {
                     $this->cancel($order, true, 'Đơn hàng quá hạn thanh toán');
                     $count++;
@@ -174,7 +185,7 @@ class OrderService
         // Khóa các sản phẩm theo thứ tự id tăng dần -> tránh deadlock giữa các đơn đồng thời
         $ids = array_map('intval', array_keys($cart));
         sort($ids);
-        $products = Product::active()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $products = Product::available()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
         $lines = [];
         $subtotal = 0;
@@ -184,7 +195,7 @@ class OrderService
             $product = $products->get((int) $id);
 
             if (!$product) {
-                throw new DomainException('Có sản phẩm trong giỏ đã ngừng bán, vui lòng kiểm tra lại giỏ hàng.');
+                throw new DomainException('Có sản phẩm trong giỏ đã ngừng bán hoặc thuộc danh mục đang ẩn, vui lòng kiểm tra lại giỏ hàng.');
             }
             if ($qty < 1) {
                 continue;
