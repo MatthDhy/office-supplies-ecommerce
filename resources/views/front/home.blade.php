@@ -11,7 +11,7 @@
 @php
     /*
      * ẢNH TRANG CHỦ — các file đang dùng trong public/images/home/:
-     *   cute_pastel_stationery.png  notebook.jpg  pens.jpg  desk_essential.jpg
+     *   hero-stationery.webp/.jpg  notebook.jpg  pens.jpg  desk_essential.jpg
      *   art_creative.jpg  office.jpg  notebook3.jpg  notebook2.jpg  cozy_office.jpg
      */
     $img = fn (string $file) => asset('images/home/' . $file);
@@ -47,7 +47,13 @@
         </div>
 
         <div class="pc-hero__media">
-            <div class="pc-photo pc-bg-peach"><img src="{{ $img('cute_pastel_stationery.png') }}" alt="Sổ tay, bút và phụ kiện bàn làm việc trên nền pastel"></div>
+            <div class="pc-photo pc-bg-peach">
+                <picture>
+                    <source srcset="{{ $img('hero-stationery.webp') }}" type="image/webp">
+                    <img src="{{ $img('hero-stationery.jpg') }}" width="1600" height="1371" fetchpriority="high" decoding="async"
+                         alt="Sổ tay, bút và phụ kiện bàn làm việc trên nền pastel">
+                </picture>
+            </div>
             <svg class="pc-spark pc-hero__spark" aria-hidden="true"><use href="#pc-spark"/></svg>
             <span class="pc-pill">Đồ nhỏ. Khả năng lớn.</span>
         </div>
