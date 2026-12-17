@@ -63,6 +63,13 @@
             <input type="file" name="image" id="image-input" accept=".jpg,.jpeg,.png,.webp" class="form-control @error('image') is-invalid @enderror">
             <div class="form-text">JPG, PNG hoặc WebP, tối đa 2MB.</div>
             @error('image') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            <button type="button" id="image-clear" class="btn btn-sm btn-outline-secondary mt-2 d-none">Bỏ ảnh vừa chọn</button>
+            @if ($p && $p->image)
+                <div class="form-check mt-2" id="remove-image-wrap">
+                    <input class="form-check-input" type="checkbox" name="remove_image" id="remove_image" value="1" @checked(old('remove_image'))>
+                    <label class="form-check-label text-danger" for="remove_image">Xóa ảnh hiện tại</label>
+                </div>
+            @endif
         </div>
         <div class="col-md-4">
             @if ($p)
@@ -98,11 +105,55 @@
 
 @push('scripts')
 <script>
-$('#image-input').on('change', function () {
-    const file = this.files && this.files[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    $('#image-preview').attr('src', URL.createObjectURL(file)).removeClass('d-none');
-    $('#image-label').text('Ảnh mới chọn (xem trước)');
-});
+(function () {
+    const $input   = $('#image-input');
+    const $preview = $('#image-preview');
+    const $label   = $('#image-label');
+    const $clear   = $('#image-clear');
+    const $remove  = $('#remove_image');
+    const originalSrc   = $preview.attr('src');
+    const originalLabel = $label.text();
+    const hadImage = "{{ $p && $p->image ? '1' : '0' }}" === '1';
+    const placeholder   = "{{ $p ? 'https://placehold.co/400x400?text=' . urlencode($p->name) : '' }}";
+    let blobUrl = null;
+
+    function resetPreview() {
+        if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+        $label.text(originalLabel);
+        if (hadImage) {
+            $preview.attr('src', $remove.is(':checked') ? placeholder : originalSrc).removeClass('d-none');
+        } else {
+            $preview.attr('src', '').addClass('d-none');
+        }
+    }
+
+    $input.on('change', function () {
+        const file = this.files && this.files[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        blobUrl = URL.createObjectURL(file);
+        $preview.attr('src', blobUrl).removeClass('d-none');
+        $label.text('Ảnh mới chọn (xem trước)');
+        $clear.removeClass('d-none');
+        $remove.prop('checked', false);   // đã chọn ảnh mới thì không cần "xóa ảnh"
+    });
+
+    // Bỏ file vừa chọn nhầm (chưa lưu)
+    $clear.on('click', function () {
+        $input.val('');
+        $clear.addClass('d-none');
+        resetPreview();
+    });
+
+    // Tick "Xóa ảnh hiện tại": hủy file đã chọn + hiện ảnh placeholder
+    $remove.on('change', function () {
+        if (this.checked) {
+            $input.val('');
+            $clear.addClass('d-none');
+        }
+        resetPreview();
+        if (this.checked) $label.text('Ảnh sẽ bị xóa khi lưu');
+    });
+})();
 </script>
 @endpush

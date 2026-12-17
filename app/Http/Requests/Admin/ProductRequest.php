@@ -25,6 +25,7 @@ class ProductRequest extends FormRequest
             'slug'        => $slug !== '' ? Str::slug($slug) : null,
             'brand'       => $brand !== '' ? $brand : null,
             'is_featured' => $this->boolean('is_featured'),   // checkbox không tick -> false
+            'remove_image' => $this->boolean('remove_image'), // tick "Xóa ảnh hiện tại" -> true
         ]);
     }
 
@@ -42,15 +43,16 @@ class ProductRequest extends FormRequest
             'sale_price'  => ['nullable', 'integer', 'min:1', 'lt:price'],
             'stock'       => ['required', 'integer', 'min:0', 'max:1000000'],
             'image'       => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_image' => ['boolean'],
             'is_featured' => ['boolean'],
             'status'      => ['required', Rule::in(['active', 'inactive'])],
         ];
     }
 
-    /** Dữ liệu cột DB (đã bỏ 'image' — controller tự xử lý upload). */
+    /** Dữ liệu cột DB (đã bỏ 'image' và 'remove_image' — controller tự xử lý upload/xóa ảnh). */
     public function payload(): array
     {
-        $data    = Arr::except($this->validated(), ['image']);
+        $data    = Arr::except($this->validated(), ['image', 'remove_image']);
         $current = $this->route('product');
 
         $data['slug'] = $data['slug'] ?? $current?->slug ?? SlugGenerator::unique('products', $data['name'], null, 220);

@@ -80,13 +80,17 @@ class ProductController extends Controller
         $oldImage = $product->image;
 
         if ($request->hasFile('image')) {
+            // Chọn ảnh mới -> thay ảnh cũ
             $data['image'] = $request->file('image')->store('products', 'public');
+        } elseif ($request->boolean('remove_image')) {
+            // Tick "Xóa ảnh hiện tại" mà không chọn ảnh mới -> bỏ ảnh (về ảnh placeholder)
+            $data['image'] = null;
         }
 
         $product->update($data);
 
-        // Chỉ xóa ảnh cũ SAU KHI cập nhật DB thành công
-        if (isset($data['image'])) {
+        // Chỉ xóa file ảnh cũ SAU KHI cập nhật DB thành công (thay ảnh hoặc xóa ảnh)
+        if (array_key_exists('image', $data)) {
             $this->deleteImage($oldImage);
         }
 
