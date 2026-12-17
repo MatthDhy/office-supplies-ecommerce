@@ -2,13 +2,18 @@
 
 namespace App\Services;
 
+use App\Mail\OrderRefundAlertMail;
+use App\Mail\PaymentReceivedMail;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\User;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * SePay / VietQR động theo từng đơn hàng.
@@ -221,6 +226,32 @@ class PaymentService
                 // Khách chuyển khoản sau khi đơn đã hủy/hết hạn: ghi nhận tiền, KHÔNG hồi sinh đơn -> admin hoàn tiền thủ công
                 $order->update(['payment_status' => 'paid']);
                 Log::warning('SePay: thanh toán cho đơn đã hủy, cần hoàn tiền thủ công', ['order' => $order->order_code]);
+
+                $orderId = $order->id;
+                DB::afterCommit(function () use ($orderId, $amount, $transactionId) {
+                    $fresh = Order::with('user')->find($orderId);
+                    if (!$fresh) {
+                        return;
+                    }
+                    $admins = User::where('role', 'admin')
+                        ->where('status', 'active')
+                        ->pluck('email')
+                        ->filter()
+                        ->values()
+                        ->all();
+                    $recipients = $admins ?: array_filter([config('mail.from.address')]);
+                    if (!$recipients) {
+                        return;
+                    }
+                    try {
+                        Mail::to($recipients)->queue(new OrderRefundAlertMail($fresh, $amount, $transactionId));
+                    } catch (Throwable $e) {
+                        Log::error('Không thể gửi email cảnh báo hoàn tiền', [
+                            'order_code' => $fresh->order_code,
+                            'error'      => $e->getMessage(),
+                        ]);
+                    }
+                });
                 return;
             }
 
@@ -229,6 +260,23 @@ class PaymentService
                 'status'         => $order->status === Order::PENDING ? Order::CONFIRMED : $order->status,
                 'expires_at'     => null,
             ]);
+
+            $orderId = $order->id;
+            DB::afterCommit(function () use ($orderId) {
+                $fresh = Order::with('user', 'items', 'coupon')->find($orderId);
+                $email = $fresh?->user?->email;
+                if (!$email) {
+                    return;
+                }
+                try {
+                    Mail::to($email)->queue(new PaymentReceivedMail($fresh));
+                } catch (Throwable $e) {
+                    Log::error('Không thể gửi email xác nhận thanh toán', [
+                        'order_code' => $fresh->order_code,
+                        'error'      => $e->getMessage(),
+                    ]);
+                }
+            });
         }, 3);
     }
 

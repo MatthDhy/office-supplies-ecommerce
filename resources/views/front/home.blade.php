@@ -10,9 +10,9 @@
 
 @php
     /*
-     * ẢNH TRANG CHỦ — bỏ file vào public/images/home/ với đúng tên dưới đây (chưa có ảnh thì khung hiện màu pastel):
-     *   hero.webp  tile-notebooks.webp  tile-pens.webp  tile-desk.webp  tile-art.webp
-     *   banner.webp  collage-page.webp  collage-color.webp  collage-desk.webp  
+     * ẢNH TRANG CHỦ — các file đang dùng trong public/images/home/:
+     *   cute_pastel_stationery.png  notebook.jpg  pens.jpg  desk_essential.jpg
+     *   art_creative.jpg  office.jpg  notebook3.jpg  notebook2.jpg  cozy_office.jpg
      */
     $img = fn (string $file) => asset('images/home/' . $file);
 
@@ -105,14 +105,14 @@
                 </span>
             </a>
             <a class="pc-collage__item" href="{{ route('products.index', ['category' => 'dung-cu-hoc-tap']) }}">
-                <span class="pc-photo pc-bg-lavender"><img src="{{ $img('collage-color.webp') }}" alt="" loading="lazy"></span>
+                <span class="pc-photo pc-bg-lavender"><img src="{{ $img('notebook2.jpg') }}" alt="" loading="lazy"></span>
                 <span class="pc-collage__label">
                     <strong class="pc-h3 pc-h3--lg">Tô màu vượt đường viền</strong>
                     <span>Dụng cụ cho trí tưởng tượng →</span>
                 </span>
             </a>
             <a class="pc-collage__item" href="{{ route('products.index', ['category' => 'do-dung-van-phong']) }}">
-                <span class="pc-photo pc-bg-butter"><img src="{{ $img('collage-desk.webp') }}" alt="" loading="lazy"></span>
+                <span class="pc-photo pc-bg-butter"><img src="{{ $img('cozy_office.jpg') }}" alt="" loading="lazy"></span>
                 <span class="pc-collage__label">
                     <strong class="pc-h3 pc-h3--lg">Bàn làm việc gọn gàng</strong>
                     <span>Một chút ngăn nắp. Nhiều khả năng mới →</span>

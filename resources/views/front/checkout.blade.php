@@ -53,6 +53,7 @@
                             <label class="d-flex align-items-start gap-2 p-2 border rounded bg-white" style="cursor:pointer;">
                                 <input type="radio"
                                        name="saved_address_choice"
+                                       form="saved-address-picker"
                                        class="form-check-input mt-1 co-address-radio"
                                        value="{{ $addr->id }}"
                                        data-name="{{ $addr->receiver_name }}"
@@ -188,6 +189,7 @@
             </button>
         </aside>
     </form>
+    <form id="saved-address-picker" aria-hidden="true"></form>
 
 </div>
 @endsection

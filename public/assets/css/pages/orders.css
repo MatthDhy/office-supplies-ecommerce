@@ -61,6 +61,7 @@
     margin: 0 0 24px; padding: 14px 18px; border: var(--pc-border); border-radius: var(--radius-control); font-size: 14px;
 }
 .od-alert--info { background: var(--color-butter); }
+.od-alert--success { background: var(--color-mint); }
 .od-alert--danger { background: var(--color-soft); }
 
 /* ---------- Bố cục chi tiết ---------- */

@@ -119,6 +119,7 @@ class ProductController extends Controller
 
         // 5. 4 sản phẩm cùng danh mục để gợi ý
         $related = Product::active()
+            ->with('category')
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->inRandomOrder()->limit(4)->get();

@@ -23,7 +23,7 @@
                     @forelse ($order->items as $item)
                         <tr>
                             <td>
-                                <img src="{{ $item->product?->image_url ?? 'https://placehold.co/48x48?text=?' }}" alt="" width="40" height="40" class="rounded object-fit-cover me-2">
+                                <img src="{{ $item->product?->image_url ?? asset('images/placeholder-product.svg') }}" alt="" width="40" height="40" class="rounded object-fit-cover me-2">
                                 {{ $item->product_name }}
                             </td>
                             <td class="text-end">{{ $money($item->unit_price) }}</td>
