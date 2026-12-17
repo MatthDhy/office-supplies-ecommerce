@@ -11,9 +11,22 @@
     @stack('styles')
 </head>
 <body class="bg-light">
-<div class="d-flex">
-    <aside class="admin-sidebar bg-dark text-white p-3">
-        <a href="{{ route('admin.dashboard') }}" class="d-block text-white text-decoration-none fw-bold mb-4">
+<header class="d-lg-none bg-dark text-white px-3 py-2 d-flex align-items-center justify-content-between sticky-top">
+    <a href="{{ route('admin.dashboard') }}" class="text-white text-decoration-none fw-bold">
+        <i class="bi bi-speedometer2"></i> Quản trị
+    </a>
+    <button class="btn btn-outline-light btn-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-label="Mở menu quản trị">
+        <i class="bi bi-list"></i> Menu
+    </button>
+</header>
+
+<div class="d-flex flex-column flex-lg-row admin-shell">
+    <aside id="adminSidebar" class="admin-sidebar offcanvas-lg offcanvas-start bg-dark text-white p-3" tabindex="-1" aria-labelledby="adminSidebarLabel">
+        <div class="offcanvas-header d-lg-none px-0 pt-0">
+            <span id="adminSidebarLabel" class="fw-bold text-white"><i class="bi bi-speedometer2"></i> Quản trị</span>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Đóng"></button>
+        </div>
+        <a href="{{ route('admin.dashboard') }}" class="d-none d-lg-block text-white text-decoration-none fw-bold mb-4">
             <i class="bi bi-speedometer2"></i> Quản trị
         </a>
         @php
@@ -40,7 +53,7 @@
         </form>
     </aside>
 
-    <main class="flex-grow-1 p-4">
+    <main class="flex-grow-1 p-3 p-lg-4 admin-main">
         @yield('content')
     </main>
 </div>

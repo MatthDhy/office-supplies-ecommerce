@@ -83,7 +83,7 @@
                     @endphp
                     <li class="od-item">
                         <div class="pc-photo od-item__img">
-                            <img src="{{ $product?->image_url ?? 'https://placehold.co/160x160?text=' . urlencode($item->product_name) }}" alt="" loading="lazy">
+                            <img src="{{ $product?->image_url ?? asset('images/placeholder-product.svg') }}" alt="" loading="lazy">
                         </div>
 
                         <div class="od-item__body">

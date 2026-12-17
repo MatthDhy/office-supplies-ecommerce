@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\OrderStatusMail;
 use App\Models\Order;
 use App\Models\OrderCoupon;
 use App\Models\OrderItem;
@@ -10,6 +11,9 @@ use App\Models\User;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
  * Tạo / hủy đơn hàng. Nghiệp vụ nhạy cảm nhất -> luôn DB::transaction + khóa dòng.
@@ -68,11 +72,13 @@ class OrderService
 
     /**
      * Hủy đơn: hoàn kho + hoàn lượt coupon + đóng payment pending.
-     * @param bool $unpaidOnly true => từ chối nếu đơn đã thanh toán online (dùng cho user hủy / hết hạn)
+     * @param bool        $unpaidOnly true => từ chối nếu đơn đã thanh toán online (dùng cho user hủy / hết hạn)
+     * @param string|null $reason     Lý do hủy hiển thị trong email thông báo
+     * @param bool        $notify     Có gửi OrderStatusMail sau khi commit hay không
      */
-    public function cancel(Order $order, bool $unpaidOnly = false): Order
+    public function cancel(Order $order, bool $unpaidOnly = false, ?string $reason = null, bool $notify = true): Order
     {
-        DB::transaction(function () use ($order, $unpaidOnly) {
+        DB::transaction(function () use ($order, $unpaidOnly, $reason, $notify) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if (!$locked->canChangeTo(Order::CANCELLED)) {
@@ -98,6 +104,25 @@ class OrderService
                 'payment_status' => ($locked->payment_method === 'sepay' && $locked->payment_status === 'pending')
                     ? 'failed' : $locked->payment_status,
             ]);
+
+            if ($notify) {
+                $orderId = $locked->id;
+                DB::afterCommit(function () use ($orderId, $reason) {
+                    $fresh = Order::with('user', 'items', 'coupon')->find($orderId);
+                    $email = $fresh?->user?->email;
+                    if (!$email) {
+                        return;
+                    }
+                    try {
+                        Mail::to($email)->queue(new OrderStatusMail($fresh, $reason));
+                    } catch (Throwable $e) {
+                        Log::error('Không thể gửi email hủy đơn hàng', [
+                            'order_code' => $fresh->order_code,
+                            'error'      => $e->getMessage(),
+                        ]);
+                    }
+                });
+            }
         }, 3);
 
         return $order->refresh();
@@ -115,7 +140,7 @@ class OrderService
             ->where('expires_at', '<', now())
             ->each(function (Order $order) use (&$count) {
                 try {
-                    $this->cancel($order, true);
+                    $this->cancel($order, true, 'Đơn hàng quá hạn thanh toán');
                     $count++;
                 } catch (DomainException) {
                     // vừa được thanh toán / đổi trạng thái -> bỏ qua

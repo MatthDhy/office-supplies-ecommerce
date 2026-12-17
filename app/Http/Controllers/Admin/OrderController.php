@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Mail\OrderStatusMail;
 use App\Models\Order;
 use App\Services\OrderService;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 /**
  * Quản lý đơn hàng. KHÔNG có xóa đơn (đơn đã phát sinh giao dịch chỉ đổi trạng thái).
@@ -101,7 +105,7 @@ class OrderController extends Controller
     {
         $wasPaidOnline = $order->payment_method === 'sepay' && $order->payment_status === 'paid';
 
-        $this->orders->cancel($order);   // admin được hủy cả đơn đã thanh toán (unpaidOnly = false)
+        $this->orders->cancel($order, false, 'Cửa hàng hủy đơn hàng');   // admin được hủy cả đơn đã thanh toán (unpaidOnly = false)
 
         return $wasPaidOnline
             ? 'Đã hủy đơn. Đơn này ĐÃ THANH TOÁN ONLINE — cần hoàn tiền thủ công cho khách.'
@@ -127,6 +131,23 @@ class OrderController extends Controller
             }
 
             $locked->update($update);
+
+            $orderId = $locked->id;
+            DB::afterCommit(function () use ($orderId) {
+                $fresh = Order::with('user', 'items', 'coupon')->find($orderId);
+                $email = $fresh?->user?->email;
+                if (!$email) {
+                    return;
+                }
+                try {
+                    Mail::to($email)->queue(new OrderStatusMail($fresh));
+                } catch (Throwable $e) {
+                    Log::error('Không thể gửi email cập nhật trạng thái đơn hàng', [
+                        'order_code' => $fresh->order_code,
+                        'error'      => $e->getMessage(),
+                    ]);
+                }
+            });
         }, 3);
 
         return 'Đã cập nhật trạng thái đơn hàng.';

@@ -12,7 +12,15 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .product-card:hover { transform: translateY(-3px); }
 .product-card .object-fit-cover { object-fit: cover; }
 
-.admin-sidebar { width: 230px; min-height: 100vh; flex-shrink: 0; }
+.admin-shell { min-height: 100vh; }
+.admin-sidebar {
+    --bs-offcanvas-width: 240px;
+    --bs-offcanvas-bg: #212529;
+}
+@media (min-width: 992px) {
+    .admin-sidebar { width: 230px; min-height: 100vh; flex-shrink: 0; }
+}
+.admin-main { min-width: 0; }
 .admin-sidebar .nav-link.active { background: rgba(255, 255, 255, .1); border-radius: .375rem; }
 /* =====================================================================
    PAPER CLUB — design tokens & thành phần dùng chung (theo Figma)
