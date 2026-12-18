@@ -22,6 +22,7 @@ class CouponSeeder extends Seeder
                 'starts_at'            => now()->subDays(15),
                 'expires_at'           => now()->addDays(60),
                 'status'               => 'active',
+                'is_public'            => true,
             ],
             [
                 'code'                 => 'GIAM30K',
@@ -35,6 +36,7 @@ class CouponSeeder extends Seeder
                 'starts_at'            => now()->subDays(10),
                 'expires_at'           => now()->addDays(45),
                 'status'               => 'active',
+                'is_public'            => true,
             ],
             [
                 'code'                 => 'FREESHIP',
@@ -48,6 +50,7 @@ class CouponSeeder extends Seeder
                 'starts_at'            => now()->subDays(30),
                 'expires_at'           => now()->addDays(90),
                 'status'               => 'active',
+                'is_public'            => true,
             ],
             [
                 'code'                 => 'VIP20',
@@ -61,6 +64,7 @@ class CouponSeeder extends Seeder
                 'starts_at'            => now()->addDays(7),
                 'expires_at'           => now()->addDays(37),
                 'status'               => 'active',
+                'is_public'            => false,
             ],
             [
                 'code'                 => 'HETHAN50',
@@ -74,6 +78,7 @@ class CouponSeeder extends Seeder
                 'starts_at'            => now()->subDays(40),
                 'expires_at'           => now()->subDays(5),
                 'status'               => 'active',
+                'is_public'            => true,
             ],
             [
                 'code'                 => 'HETLUOT',
@@ -87,6 +92,7 @@ class CouponSeeder extends Seeder
                 'starts_at'            => now()->subDays(20),
                 'expires_at'           => now()->addDays(20),
                 'status'               => 'active',
+                'is_public'            => true,
             ],
         ];
 

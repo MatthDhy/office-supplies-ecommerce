@@ -24,6 +24,17 @@ class CouponController extends Controller
         private OrderService $orders,
     ) {}
 
+    /** GET /coupons/available (AJAX, JSON — khách vãng lai cũng xem được) */
+    public function available(Request $request)
+    {
+        $coupons = $this->coupons->publicAvailable($request->user(), 10);
+
+        return $this->success([
+            'coupons'       => $coupons->values(),
+            'authenticated' => $request->user() !== null,
+        ], 'Danh sách ưu đãi hiện có');
+    }
+
     /** POST /coupon/apply  (AJAX, JSON) */
     public function apply(Request $request)
     {

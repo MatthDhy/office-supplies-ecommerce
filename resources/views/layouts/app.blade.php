@@ -12,6 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="{{ asset('assets/css/app.css') }}" rel="stylesheet">
+    <link href="{{ asset('assets/css/widgets.css') }}" rel="stylesheet">
     @stack('styles')
 </head>
 <body>
@@ -22,13 +23,15 @@
     </main>
 
     @include('partials.footer', ['full' => $__env->hasSection('footer_full')])
+    @include('partials.floating-widgets')
 
-    {{-- Toast dùng chung: gọi toast('nội dung', 'success'|'danger') từ JS --}}
-    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
+    {{-- Toast dùng chung: đặt góc trên-phải dưới header để không đè nút nổi góc phải dưới --}}
+    <div class="toast-container position-fixed top-0 end-0 p-3 pc-toast-container" id="toast-container"></div>
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ asset('assets/js/app.js') }}"></script>
+    <script src="{{ asset('assets/js/widgets.js') }}"></script>
 
     {{-- Flash message từ redirect()->with('success'|'error', ...) --}}
     @if (session('success')) <script>toast(@json(session('success')), 'success');</script> @endif

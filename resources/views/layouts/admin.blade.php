@@ -58,6 +58,7 @@
                     ['admin.categories.index',     'bi-tags',              'Danh mục',       0],
                     ['admin.coupons.index',        'bi-ticket-perforated', 'Mã giảm giá',    0],
                     ['admin.reviews.index',        'bi-star',              'Đánh giá',       0],
+                    ['admin.feedbacks.index',      'bi-chat-dots',         'Góp ý & tư vấn', $adminNewFeedbackCount ?? 0],
                     ['admin.users.index',          'bi-people',            'Người dùng',     0],
                 ],
             ];

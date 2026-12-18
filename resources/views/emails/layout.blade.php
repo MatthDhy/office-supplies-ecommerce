@@ -19,7 +19,8 @@
         </tr>
         <tr>
             <td style="padding:16px 24px;border-top:1px solid #EAEAE6;background:#FAFAF7;font-size:12px;color:#62625D;">
-                Email tự động từ {{ config('app.name', 'Văn Phòng Phẩm') }}. Vui lòng không chia sẻ liên kết cá nhân cho người khác.
+                <div>Email tự động từ {{ config('app.name', 'Văn Phòng Phẩm') }} ({{ config('shop.brand_short', 'PAPER CLUB') }}). Vui lòng không chia sẻ liên kết cá nhân cho người khác.</div>
+                <div style="margin-top:4px;">Hỗ trợ: {{ config('shop.email') }} · Hotline: {{ config('shop.phone') }}</div>
             </td>
         </tr>
     </table>

@@ -16,7 +16,8 @@ class CouponRequest extends FormRequest
     {
         // CouponService luôn so khớp mã IN HOA -> lưu IN HOA
         $this->merge([
-            'code' => is_string($this->code) ? strtoupper(trim($this->code)) : $this->code,
+            'code'      => is_string($this->code) ? strtoupper(trim($this->code)) : $this->code,
+            'is_public' => $this->boolean('is_public'),
         ]);
     }
 
@@ -36,6 +37,7 @@ class CouponRequest extends FormRequest
             'starts_at'            => ['nullable', 'date'],
             'expires_at'           => array_merge(['nullable', 'date'], $this->filled('starts_at') ? ['after:starts_at'] : []),
             'status'               => ['required', Rule::in(['active', 'inactive'])],
+            'is_public'            => ['boolean'],
         ];
     }
 
@@ -46,6 +48,7 @@ class CouponRequest extends FormRequest
 
         $data['minimum_order_amount'] = $data['minimum_order_amount'] ?? 0;
         $data['per_user_limit']       = $data['per_user_limit'] ?? 1;
+        $data['is_public']            = (bool) ($data['is_public'] ?? false);
 
         if ($data['type'] === 'fixed') {
             $data['max_discount_amount'] = null;   // trần giảm chỉ áp dụng cho loại phần trăm

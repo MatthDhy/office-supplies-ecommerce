@@ -74,11 +74,21 @@
             </select>
             @error('status') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
-        @if ($c)
-            <div class="col-md-6 d-flex align-items-end">
-                <div class="text-muted small">Đã dùng: <strong>{{ $c->used_count }}</strong> lượt (hệ thống tự cập nhật)</div>
+        <div class="col-md-6 d-flex flex-column justify-content-end gap-2">
+            <div class="form-check">
+                <input type="checkbox" id="coupon-is-public" name="is_public" value="1"
+                       class="form-check-input @error('is_public') is-invalid @enderror"
+                       @checked((bool) old('is_public', $c?->is_public ?? true))>
+                <label class="form-check-label" for="coupon-is-public">
+                    Hiển thị công khai trên website
+                </label>
+                <div class="form-text mt-0">Tắt mục này nếu đây là mã nội bộ / gửi riêng cho khách VIP.</div>
+                @error('is_public') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
             </div>
-        @endif
+            @if ($c)
+                <div class="text-muted small">Đã dùng: <strong>{{ $c->used_count }}</strong> lượt (hệ thống tự cập nhật)</div>
+            @endif
+        </div>
     </div>
 
     <div class="mt-4">

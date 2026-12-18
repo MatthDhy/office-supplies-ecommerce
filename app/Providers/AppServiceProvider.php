@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
+use App\Models\Feedback;
 use App\Models\Order;
 use App\Models\PaymentEvent;
+use App\Services\CouponService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Pagination\Paginator;
@@ -43,21 +46,48 @@ class AppServiceProvider extends ServiceProvider
             $view->with('wishlistIds', $req->attributes->get('vpp_wishlist_ids', []));
         });
 
-        // Chia sẻ số cảnh báo cho sidebar Admin (đơn cần hoàn tiền & sự kiện webhook bất thường)
+        // Chia sẻ danh mục hoạt động & 1 ưu đãi công khai nổi bật cho header/drawer (chỉ 1 lần/request)
+        View::composer('partials.header', function ($view): void {
+            $req = request();
+            if (!$req->attributes->has('pc_header_data')) {
+                try {
+                    $categories = Category::active()
+                        ->select(['id', 'name', 'slug'])
+                        ->orderBy('name')
+                        ->get();
+                    $featuredCoupon = app(CouponService::class)->publicAvailable(null, 1)->first();
+                } catch (Throwable) {
+                    $categories     = collect();
+                    $featuredCoupon = null;
+                }
+
+                $req->attributes->set('pc_header_data', [
+                    'headerCategories'     => $categories,
+                    'headerFeaturedCoupon' => $featuredCoupon,
+                ]);
+            }
+
+            $view->with($req->attributes->get('pc_header_data'));
+        });
+
+        // Chia sẻ số cảnh báo cho sidebar Admin (đơn cần hoàn tiền, sự kiện webhook bất thường, góp ý mới)
         View::composer('layouts.admin', function ($view): void {
             try {
                 $refundCount = Order::where('status', Order::CANCELLED)
                     ->where('payment_status', 'paid')
                     ->count();
                 $anomalyCount = PaymentEvent::anomalies()->count();
+                $newFeedbackCount = Feedback::where('status', Feedback::STATUS_NEW)->count();
             } catch (Throwable) {
                 $refundCount = 0;
                 $anomalyCount = 0;
+                $newFeedbackCount = 0;
             }
 
             $view->with([
                 'adminRefundNeededCount'   => $refundCount,
                 'adminPaymentAnomalyCount' => $anomalyCount,
+                'adminNewFeedbackCount'    => $newFeedbackCount,
             ]);
         });
 

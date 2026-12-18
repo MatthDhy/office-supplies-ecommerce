@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Front\CartController;
 use App\Http\Controllers\Front\CheckoutController;
 use App\Http\Controllers\Front\CouponController;
+use App\Http\Controllers\Front\FeedbackController;
 use App\Http\Controllers\Front\HomeController;
 use App\Http\Controllers\Front\OrderController;
 use App\Http\Controllers\Front\PageController;
@@ -28,6 +29,13 @@ Route::get('/', [HomeController::class, 'index'])->name('home');                
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');        // [B] list + search + filter + sort
 Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show'); // [B]
 Route::get('/info/{slug}', [PageController::class, 'show'])->name('pages.show');               // [B]
+Route::get('/coupons/available', [CouponController::class, 'available'])
+    ->middleware('throttle:30,1')
+    ->name('coupon.available');
+Route::get('/feedback', [FeedbackController::class, 'create'])->name('feedback.create');
+Route::post('/feedback', [FeedbackController::class, 'store'])
+    ->middleware('throttle:5,1')
+    ->name('feedback.store');
 
 // ============ CART (session, guest cũng dùng được) ============ [A]
 Route::prefix('cart')->name('cart.')->controller(CartController::class)->group(function () {

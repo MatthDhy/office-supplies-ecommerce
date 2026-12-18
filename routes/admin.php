@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\FeedbackController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\PaymentEventController;
 use App\Http\Controllers\Admin\ProductController;
@@ -53,4 +54,10 @@ Route::controller(ReviewController::class)->prefix('reviews')->name('reviews.')-
     Route::get('/', 'index')->name('index');
     Route::patch('/{review}/toggle', 'toggle')->name('toggle');
     Route::delete('/{review}', 'destroy')->name('destroy');
+});
+
+Route::controller(FeedbackController::class)->prefix('feedbacks')->name('feedbacks.')->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{feedback}', 'show')->name('show');
+    Route::patch('/{feedback}', 'update')->name('update');
 });

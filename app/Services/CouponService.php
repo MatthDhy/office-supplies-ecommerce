@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\Coupon;
+use App\Models\Order;
 use App\Models\OrderCoupon;
 use App\Models\User;
 use DomainException;
+use Illuminate\Support\Collection;
 
 /**
  * Kiểm tra & tính giảm giá. Mọi con số do BACKEND tính, client chỉ gửi mã.
@@ -90,6 +92,74 @@ class CouponService
     public function release(int $couponId): void
     {
         Coupon::whereKey($couponId)->where('used_count', '>', 0)->decrement('used_count');
+    }
+
+    /**
+     * Danh sách mã giảm giá công khai đang hiệu lực để gợi ý trên storefront.
+     * Chỉ dùng để hiển thị — việc áp mã thật vẫn do validate() quyết định.
+     */
+    public function publicAvailable(?User $user = null, int $limit = 10): Collection
+    {
+        $now = now();
+
+        $coupons = Coupon::query()
+            ->where('status', 'active')
+            ->where('is_public', true)
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+            ->where(fn ($q) => $q->whereNull('max_uses')->orWhereColumn('used_count', '<', 'max_uses'))
+            ->orderByRaw('CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('expires_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+
+        if ($coupons->isEmpty()) {
+            return collect();
+        }
+
+        $usedMap = collect();
+        if ($user) {
+            $usedMap = OrderCoupon::query()
+                ->selectRaw('coupon_id, COUNT(*) as aggregate')
+                ->whereIn('coupon_id', $coupons->pluck('id'))
+                ->whereHas('order', fn ($q) => $q->where('user_id', $user->id)->where('status', '!=', Order::CANCELLED))
+                ->groupBy('coupon_id')
+                ->pluck('aggregate', 'coupon_id');
+        }
+
+        return $coupons->map(function (Coupon $coupon) use ($user, $usedMap): array {
+            $usedByUser = (int) ($usedMap[$coupon->id] ?? 0);
+            $exhausted  = $user !== null && $coupon->per_user_limit > 0 && $usedByUser >= $coupon->per_user_limit;
+
+            return [
+                'id'                => $coupon->id,
+                'code'              => $coupon->code,
+                'description'       => $this->describe($coupon),
+                'expires_at'        => $coupon->expires_at?->toIso8601String(),
+                'expires_label'     => $coupon->expires_at ? 'HSD: ' . $coupon->expires_at->format('d/m/Y H:i') : 'Không giới hạn hạn dùng',
+                'exhausted_by_user' => $exhausted,
+            ];
+        })->values();
+    }
+
+    public function describe(Coupon $coupon): string
+    {
+        $money = fn (int $n): string => number_format($n, 0, ',', '.') . '₫';
+
+        $text = $coupon->type === 'percent'
+            ? 'Giảm ' . $coupon->value . '%'
+            : 'Giảm ' . $money((int) $coupon->value);
+
+        if ($coupon->type === 'percent' && $coupon->max_discount_amount !== null) {
+            $text .= ', tối đa ' . $money((int) $coupon->max_discount_amount);
+        }
+
+        if ($coupon->minimum_order_amount > 0) {
+            $text .= ' · đơn từ ' . $money((int) $coupon->minimum_order_amount);
+        }
+
+        return $text;
     }
 
     private function calculate(Coupon $coupon, int $subtotal): int

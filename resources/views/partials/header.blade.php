@@ -1,23 +1,36 @@
 @php
-    $cartCount = app(\App\Services\CartService::class)->count();
-    $queryQ    = is_string(request('q')) ? request('q') : '';
-    $navLinks  = [
-        ['Trang chủ', route('home'),                                           request()->routeIs('home')],
-        ['Cửa hàng',  route('products.index'),                                 request()->routeIs('products.*') && !request('category')],
-        ['Bút viết',  route('products.index', ['category' => 'but-viet']),     request('category') === 'but-viet'],
-        ['Sổ & giấy', route('products.index', ['category' => 'vo-so-tay']),    request('category') === 'vo-so-tay'],
-        ['Giới thiệu',route('pages.show', 'gioi-thieu'),                       request()->is('info/gioi-thieu')],
+    $cartCount      = app(\App\Services\CartService::class)->count();
+    $queryQ         = is_string(request('q')) ? request('q') : '';
+    $brandShort     = config('shop.brand_short', 'PAPER CLUB');
+    $brandFull      = config('app.name', 'Paper Club');
+    $drawerCats     = $headerCategories ?? collect();
+    $featuredCoupon = $headerFeaturedCoupon ?? null;
+
+    $navLinks = [
+        ['Trang chủ',  route('home'),                              request()->routeIs('home')],
+        ['Mua sắm',    route('products.index'),                    request()->routeIs('products.*')],
+        ['Vận chuyển', route('pages.show', 'giao-hang-doi-tra'),   request()->is('info/giao-hang-doi-tra')],
+        ['Giới thiệu', route('pages.show', 'gioi-thieu'),          request()->is('info/gioi-thieu')],
+    ];
+
+    $supportLinks = [
+        ['Câu hỏi thường gặp',  route('pages.show', 'cau-hoi-thuong-gap'), request()->is('info/cau-hoi-thuong-gap')],
+        ['Chính sách bảo mật',  route('pages.show', 'chinh-sach-bao-mat'), request()->is('info/chinh-sach-bao-mat')],
+        ['Điều khoản sử dụng',  route('pages.show', 'dieu-khoan-su-dung'), request()->is('info/dieu-khoan-su-dung')],
+        ['Góp ý & tư vấn',      route('feedback.create'),                  request()->routeIs('feedback.*')],
     ];
 @endphp
 
-{{-- Dải thông báo trên cùng lấy cảm hứng từ Black Star Pastry --}}
+{{-- Dải thông báo trên cùng --}}
 <div class="pc-announce" role="region" aria-label="Thông báo ưu đãi">
     <div class="pc-announce__track">
         @for ($loopIdx = 0; $loopIdx < 2; $loopIdx++)
             <span class="pc-announce__item"><span class="pc-announce__star" aria-hidden="true">✦</span> Miễn phí vận chuyển cho đơn từ 300.000₫</span>
-            <span class="pc-announce__item"><span class="pc-announce__star" aria-hidden="true">✦</span> Nhập mã CHAOBAN10 giảm ngay 10%</span>
+            @if ($featuredCoupon)
+                <span class="pc-announce__item"><span class="pc-announce__star" aria-hidden="true">✦</span> Mã {{ $featuredCoupon['code'] }} · {{ $featuredCoupon['description'] }}</span>
+            @endif
             <span class="pc-announce__item"><span class="pc-announce__star" aria-hidden="true">✦</span> Thanh toán VietQR xác nhận tự động trong vài giây</span>
-            <span class="pc-announce__item"><span class="pc-announce__star" aria-hidden="true">✦</span> Paper Club · Dụng cụ tốt, ý tưởng hay</span>
+            <span class="pc-announce__item"><span class="pc-announce__star" aria-hidden="true">✦</span> {{ $brandShort }} · Dụng cụ tốt, ý tưởng hay</span>
         @endfor
     </div>
 </div>
@@ -25,19 +38,19 @@
 <header class="site-header pc-header">
     <div class="pc-container">
         <div class="pc-header__bar">
-            <div class="d-flex align-items-center gap-2">
-                <button type="button" class="pc-icon-btn d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#mobileNavDrawer"
-                        aria-controls="mobileNavDrawer" aria-label="Mở menu điều hướng">
+            <div class="pc-header__left">
+                <button type="button" class="pc-icon-btn" data-bs-toggle="offcanvas" data-bs-target="#siteDrawer"
+                        aria-controls="siteDrawer" aria-label="Mở menu điều hướng" title="Menu">
                     <i class="bi bi-list" aria-hidden="true"></i>
                 </button>
 
-                <a class="pc-brand" href="{{ route('home') }}">
+                <a class="pc-brand" href="{{ route('home') }}" title="{{ $brandFull }}" aria-label="{{ $brandFull }}">
                     <span class="pc-brand__mark" aria-hidden="true"><i class="bi bi-pencil-fill"></i></span>
-                    <span>{{ config('app.name', 'Paper Club') }}</span>
+                    <span class="pc-brand__text">{{ $brandShort }}</span>
                 </a>
             </div>
 
-            {{-- Menu viên thuốc nền mực ở giữa (Desktop) --}}
+            {{-- Menu viên thuốc nền mực ở giữa (Desktop >= 992px) --}}
             <nav class="pc-nav-pill d-none d-lg-inline-flex" aria-label="Điều hướng chính">
                 @foreach ($navLinks as [$label, $url, $active])
                     <a class="pc-nav-pill__link {{ $active ? 'is-active' : '' }}" href="{{ $url }}">{{ $label }}</a>
@@ -56,7 +69,7 @@
                 </button>
 
                 @auth
-                    <a class="pc-icon-btn" href="{{ route('wishlist.index') }}" aria-label="Danh sách yêu thích" title="Yêu thích">
+                    <a class="pc-icon-btn d-none d-sm-inline-flex" href="{{ route('wishlist.index') }}" aria-label="Danh sách yêu thích" title="Yêu thích">
                         <i class="bi bi-heart" aria-hidden="true"></i>
                     </a>
                 @endauth
@@ -71,12 +84,12 @@
                         <i class="bi bi-person" aria-hidden="true"></i>
                     </a>
                     <div class="d-none d-sm-flex align-items-center gap-2">
-                        <a class="pc-btn pc-btn--outline" style="min-height:40px;padding:0 14px;" href="{{ route('login') }}">Đăng nhập</a>
-                        <a class="pc-btn pc-btn--primary" style="min-height:40px;padding:0 14px;" href="{{ route('register') }}">Đăng ký</a>
+                        <a class="pc-btn pc-btn--outline pc-header__auth-btn" href="{{ route('login') }}">Đăng nhập</a>
+                        <a class="pc-btn pc-btn--primary pc-header__auth-btn" href="{{ route('register') }}">Đăng ký</a>
                     </div>
                 @else
                     <div class="dropdown">
-                        <button type="button" class="pc-user-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                        <button type="button" class="pc-user-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tài khoản {{ auth()->user()->full_name }}">
                             <span class="pc-user-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->full_name, 0, 1)) }}</span>
                             <span class="pc-user-name d-none d-md-inline">{{ auth()->user()->full_name }}</span>
                         </button>
@@ -115,30 +128,78 @@
     </div>
 </header>
 
-{{-- Offcanvas Menu Mobile --}}
-<div class="offcanvas offcanvas-start pc-mobile-drawer d-lg-none" tabindex="-1" id="mobileNavDrawer" aria-labelledby="mobileNavLabel">
+{{-- Offcanvas Menu Toàn Site (hiện ở mọi độ rộng màn hình) --}}
+<div class="offcanvas offcanvas-start pc-mobile-drawer" tabindex="-1" id="siteDrawer" aria-labelledby="siteDrawerLabel">
     <div class="offcanvas-header border-bottom border-dark">
-        <span class="pc-brand" id="mobileNavLabel">
+        <span class="pc-brand" id="siteDrawerLabel">
             <span class="pc-brand__mark" aria-hidden="true"><i class="bi bi-pencil-fill"></i></span>
-            <span>{{ config('app.name', 'Paper Club') }}</span>
+            <span class="pc-brand__text">{{ $brandShort }}</span>
         </span>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
     </div>
-    <div class="offcanvas-body d-flex flex-column gap-3">
-        <nav class="pc-mobile-nav" aria-label="Menu di động">
-            @foreach ($navLinks as [$label, $url, $active])
-                <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
-                    <span>{{ $label }}</span>
-                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                </a>
-            @endforeach
-        </nav>
+    <div class="offcanvas-body pc-drawer__body">
+        <div class="pc-drawer__group">
+            <h2 class="pc-drawer__heading">Điều hướng</h2>
+            <nav class="pc-mobile-nav" aria-label="Điều hướng trong ngăn kéo">
+                @foreach ($navLinks as [$label, $url, $active])
+                    <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
+                        <span>{{ $label }}</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                @endforeach
+            </nav>
+        </div>
 
-        @guest
-            <div class="d-grid gap-2 mt-2">
-                <a href="{{ route('login') }}" class="pc-btn pc-btn--outline">Đăng nhập</a>
-                <a href="{{ route('register') }}" class="pc-btn pc-btn--primary">Tạo tài khoản</a>
+        @if ($drawerCats->isNotEmpty())
+            <div class="pc-drawer__group">
+                <h2 class="pc-drawer__heading">Danh mục sản phẩm</h2>
+                <nav class="pc-mobile-nav pc-mobile-nav--compact" aria-label="Danh mục sản phẩm">
+                    @foreach ($drawerCats as $cat)
+                        @php $catActive = request()->routeIs('products.*') && request('category') === $cat->slug; @endphp
+                        <a class="{{ $catActive ? 'is-active' : '' }}" href="{{ route('products.index', ['category' => $cat->slug]) }}">
+                            <span>{{ $cat->name }}</span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </a>
+                    @endforeach
+                </nav>
             </div>
-        @endguest
+        @endif
+
+        <div class="pc-drawer__group">
+            <h2 class="pc-drawer__heading">Tài khoản</h2>
+            @auth
+                <nav class="pc-mobile-nav pc-mobile-nav--compact" aria-label="Tài khoản của tôi">
+                    <a class="{{ request()->routeIs('orders.*') ? 'is-active' : '' }}" href="{{ route('orders.index') }}">
+                        <span>Đơn hàng của tôi</span>
+                        <i class="bi bi-receipt" aria-hidden="true"></i>
+                    </a>
+                    <a class="{{ request()->routeIs('wishlist.*') ? 'is-active' : '' }}" href="{{ route('wishlist.index') }}">
+                        <span>Yêu thích</span>
+                        <i class="bi bi-heart" aria-hidden="true"></i>
+                    </a>
+                    <a class="{{ request()->routeIs('profile.*') ? 'is-active' : '' }}" href="{{ route('profile.edit') }}">
+                        <span>Tài khoản</span>
+                        <i class="bi bi-person" aria-hidden="true"></i>
+                    </a>
+                </nav>
+            @else
+                <div class="d-grid gap-2">
+                    <a href="{{ route('login') }}" class="pc-btn pc-btn--outline">Đăng nhập</a>
+                    <a href="{{ route('register') }}" class="pc-btn pc-btn--primary">Đăng ký</a>
+                </div>
+            @endauth
+        </div>
+
+        <div class="pc-drawer__group">
+            <h2 class="pc-drawer__heading">Hỗ trợ</h2>
+            <nav class="pc-mobile-nav pc-mobile-nav--compact" aria-label="Hỗ trợ khách hàng">
+                @foreach ($supportLinks as [$label, $url, $active])
+                    <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
+                        <span>{{ $label }}</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                @endforeach
+            </nav>
+        </div>
     </div>
 </div>

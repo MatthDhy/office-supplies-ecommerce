@@ -1,36 +1,44 @@
-{{-- Footer dùng chung. $full = true (trang chủ) -> bản đầy đủ có cột liên kết + chữ thương hiệu cỡ lớn. --}}
+{{-- Footer dùng chung. $full = true (trang chủ) -> bản đầy đủ 4 cột + chữ thương hiệu cỡ lớn. --}}
 @php
-    $brand = 'PAPER CLUB';
-    $full  = $full ?? false;
+    $brand   = config('shop.brand_short', 'PAPER CLUB');
+    $email   = config('shop.email', 'hello@paperclub.example');
+    $phone   = config('shop.phone', '0900 000 000');
+    $address = config('shop.address', 'Địa chỉ cửa hàng — cập nhật sau');
+    $hours   = config('shop.hours', 'Thứ 2 – Thứ 7 (08:30 – 18:00)');
+    $socials = config('shop.socials', []);
+    $telHref = 'tel:' . preg_replace('/[^0-9+]/', '', (string) $phone);
+    $full    = $full ?? false;
 
-    $columns = [
-        'Mua sắm' => [
-            ['Tất cả văn phòng phẩm', route('products.index')],
-            ['Bút viết',              route('products.index', ['category' => 'but-viet'])],
-            ['Sổ & giấy',             route('products.index', ['category' => 'vo-so-tay'])],
-            ['Đồ dùng văn phòng',     route('products.index', ['category' => 'do-dung-van-phong'])],
-        ],
-        $brand => [
-            ['Câu chuyện của chúng mình', route('pages.show', 'gioi-thieu')],
-            ['Balo & Túi',                route('products.index', ['category' => 'balo-tui'])],
-            ['Dụng cụ học tập',           route('products.index', ['category' => 'dung-cu-hoc-tap'])],
-            ['Giấy in & Photo',           route('products.index', ['category' => 'giay-in-photo'])],
-        ],
-        'Hỗ trợ' => [
-            ['Câu hỏi thường gặp',  route('pages.show', 'cau-hoi-thuong-gap')],
-            ['Giao hàng & đổi trả', route('pages.show', 'giao-hang-doi-tra')],
-            ['Chính sách bảo mật',  route('pages.show', 'chinh-sach-bao-mat')],
-            ['Điều khoản sử dụng',  route('pages.show', 'dieu-khoan-su-dung')],
-        ],
+    $shopLinks = [
+        ['Tất cả sản phẩm',  route('products.index')],
+        ['Đơn hàng của tôi', route('orders.index')],
+        ['Yêu thích',        route('wishlist.index')],
+    ];
+
+    $supportLinks = [
+        ['Câu hỏi thường gặp',  route('pages.show', 'cau-hoi-thuong-gap')],
+        ['Giao hàng & đổi trả', route('pages.show', 'giao-hang-doi-tra')],
+        ['Chính sách bảo mật',  route('pages.show', 'chinh-sach-bao-mat')],
+        ['Điều khoản sử dụng',  route('pages.show', 'dieu-khoan-su-dung')],
+        ['Góp ý & tư vấn',      route('feedback.create')],
     ];
 
     $compact = [
-        ['Cửa hàng', route('products.index')],
-        ['Giới thiệu', route('pages.show', 'gioi-thieu')],
-        ['Câu hỏi thường gặp', route('pages.show', 'cau-hoi-thuong-gap')],
+        ['Sản phẩm',            route('products.index')],
+        ['Giới thiệu',          route('pages.show', 'gioi-thieu')],
+        ['Câu hỏi thường gặp',  route('pages.show', 'cau-hoi-thuong-gap')],
         ['Giao hàng & đổi trả', route('pages.show', 'giao-hang-doi-tra')],
-        ['Bảo mật', route('pages.show', 'chinh-sach-bao-mat')],
-        ['Điều khoản', route('pages.show', 'dieu-khoan-su-dung')],
+        ['Bảo mật',             route('pages.show', 'chinh-sach-bao-mat')],
+        ['Điều khoản',          route('pages.show', 'dieu-khoan-su-dung')],
+        ['Góp ý & tư vấn',      route('feedback.create')],
+    ];
+
+    $socialItems = [
+        'facebook'  => ['Facebook',  'bi-facebook'],
+        'instagram' => ['Instagram', 'bi-instagram'],
+        'tiktok'    => ['TikTok',    'bi-tiktok'],
+        'youtube'   => ['YouTube',   'bi-youtube'],
+        'zalo'      => ['Zalo',      null],
     ];
 @endphp
 <footer class="pc-footer {{ $full ? 'pc-footer--full' : 'pc-footer--compact' }}">
@@ -40,27 +48,101 @@
                 <div class="pc-footer__brand">
                     <p class="pc-footer__slogan">Chừa chỗ cho ý tưởng.</p>
                     <p>Đồ hay cho bàn làm việc của bạn. Thêm chỗ cho điều đến tiếp theo.</p>
-                    <p class="pc-footer__mail"><a href="mailto:hello@paperclub.example">hello@paperclub.example</a></p>
+
+                    {{-- TODO: điền URL thật vào .env (SHOP_SOCIAL_*) khi có trang mạng xã hội chính thức --}}
+                    <div class="pc-footer__socials" aria-label="Mạng xã hội {{ $brand }}">
+                        @foreach ($socialItems as $key => [$label, $icon])
+                            @php $url = trim((string) ($socials[$key] ?? '')); @endphp
+                            <a class="pc-icon-btn pc-icon-btn--sm"
+                               href="{{ $url !== '' ? $url : '#' }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               aria-label="{{ $label }} của {{ $brand }}"
+                               title="{{ $label }}">
+                                @if ($icon)
+                                    <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                                @else
+                                    <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
+                                @endif
+                            </a>
+                        @endforeach
+                    </div>
                 </div>
 
-                @foreach ($columns as $title => $items)
-                    <nav class="pc-footer__col" aria-label="{{ $title }}">
-                        <h2 class="pc-footer__title">{{ $title }}</h2>
-                        <ul>
-                            @foreach ($items as [$label, $url])
-                                <li><a href="{{ $url }}">{{ $label }}</a></li>
-                            @endforeach
-                        </ul>
-                    </nav>
-                @endforeach
+                <nav class="pc-footer__col" aria-label="Mua sắm">
+                    <h2 class="pc-footer__title">Mua sắm</h2>
+                    <ul>
+                        @foreach ($shopLinks as [$label, $url])
+                            <li><a href="{{ $url }}">{{ $label }}</a></li>
+                        @endforeach
+                    </ul>
+                </nav>
+
+                <nav class="pc-footer__col" aria-label="Hỗ trợ">
+                    <h2 class="pc-footer__title">Hỗ trợ</h2>
+                    <ul>
+                        @foreach ($supportLinks as [$label, $url])
+                            <li><a href="{{ $url }}">{{ $label }}</a></li>
+                        @endforeach
+                    </ul>
+                </nav>
+
+                <div class="pc-footer__col">
+                    <h2 class="pc-footer__title">Liên hệ</h2>
+                    <ul class="pc-footer__contact">
+                        <li>
+                            <i class="bi bi-envelope" aria-hidden="true"></i>
+                            <a href="mailto:{{ $email }}">{{ $email }}</a>
+                        </li>
+                        <li>
+                            <i class="bi bi-telephone" aria-hidden="true"></i>
+                            <a href="{{ $telHref }}">{{ $phone }}</a>
+                        </li>
+                        <li>
+                            <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                            <span>{{ $address }}</span>
+                        </li>
+                        <li>
+                            <i class="bi bi-clock" aria-hidden="true"></i>
+                            <span>{{ $hours }}</span>
+                        </li>
+                    </ul>
+                </div>
             </div>
         @else
-            <p class="pc-footer__slogan">{{ $brand }} · Chừa chỗ cho ý tưởng.</p>
-            <ul class="pc-footer__inline">
-                @foreach ($compact as [$label, $url])
-                    <li><a href="{{ $url }}">{{ $label }}</a></li>
-                @endforeach
-            </ul>
+            <div class="pc-footer__compact-top">
+                <div>
+                    <p class="pc-footer__slogan">{{ $brand }} · Chừa chỗ cho ý tưởng.</p>
+                    <ul class="pc-footer__inline">
+                        @foreach ($compact as [$label, $url])
+                            <li><a href="{{ $url }}">{{ $label }}</a></li>
+                        @endforeach
+                    </ul>
+                    <div class="pc-footer__compact-contact">
+                        <a href="mailto:{{ $email }}"><i class="bi bi-envelope" aria-hidden="true"></i> {{ $email }}</a>
+                        <a href="{{ $telHref }}"><i class="bi bi-telephone" aria-hidden="true"></i> {{ $phone }}</a>
+                    </div>
+                </div>
+
+                {{-- TODO: điền URL thật vào .env (SHOP_SOCIAL_*) khi có trang mạng xã hội chính thức --}}
+                <div class="pc-footer__socials" aria-label="Mạng xã hội {{ $brand }}">
+                    @foreach ($socialItems as $key => [$label, $icon])
+                        @php $url = trim((string) ($socials[$key] ?? '')); @endphp
+                        <a class="pc-icon-btn pc-icon-btn--sm"
+                           href="{{ $url !== '' ? $url : '#' }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           aria-label="{{ $label }} của {{ $brand }}"
+                           title="{{ $label }}">
+                            @if ($icon)
+                                <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                            @else
+                                <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
+                            @endif
+                        </a>
+                    @endforeach
+                </div>
+            </div>
         @endif
 
         <div class="pc-footer__bottom">
