@@ -38,14 +38,47 @@ window.ajaxCall = function (method, url, data = {}) {
         });
 };
 
-// 4) Cập nhật số trên icon giỏ hàng
-window.setCartCount = n => $('#cart-count').text(n);
+// 4) Cập nhật số trên icon giỏ hàng (ẩn chấm hồng khi bằng 0, hiệu ứng nảy nhẹ khi tăng)
+window.setCartCount = n => {
+    const count = Math.max(0, Number(n) || 0);
+    const $badge = $('#cart-count');
+    $badge.text(count).toggleClass('is-empty', count < 1);
+    if (count > 0 && $badge.length) {
+        $badge.removeClass('is-bump');
+        void $badge[0].offsetWidth;
+        $badge.addClass('is-bump');
+    }
+};
 
 // 5) Nút "Thêm vào giỏ" (class .btn-add-to-cart, data-id, data-url) — dùng được ở mọi trang
 $(document).on('click', '.btn-add-to-cart', function () {
-    const $btn = $(this).prop('disabled', true);
+    const $btn = $(this);
+    if ($btn.prop('disabled')) return;
+
+    const origHtml = $btn.data('pcOrigHtml') || $btn.html();
+    $btn.data('pcOrigHtml', origHtml);
+    clearTimeout($btn.data('pcAddedTimer'));
+
+    $btn.prop('disabled', true);
     ajaxCall('POST', $btn.data('url'), { product_id: $btn.data('id'), quantity: $btn.data('qty') || 1 })
-        .done(res => { setCartCount(res.data.count); toast(res.message); })
+        .done(res => {
+            setCartCount(res.data.count);
+            toast(res.message);
+            $btn.addClass('is-added');
+            if ($btn.hasClass('pc-card__add')) {
+                $btn.empty()
+                    .append($('<span></span>').text('Đã thêm'))
+                    .append($('<i class="bi bi-check-lg" aria-hidden="true"></i>'));
+            } else {
+                $btn.empty()
+                    .append($('<i class="bi bi-check-lg" aria-hidden="true"></i>'))
+                    .append(document.createTextNode(' Đã thêm'));
+            }
+            const timer = setTimeout(() => {
+                $btn.removeClass('is-added').html($btn.data('pcOrigHtml'));
+            }, 1200);
+            $btn.data('pcAddedTimer', timer);
+        })
         .always(() => $btn.prop('disabled', false));
 });
 

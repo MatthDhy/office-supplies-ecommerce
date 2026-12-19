@@ -34,8 +34,18 @@
         <div class="cat-bar__row">
             <div class="cat-field cat-field--grow">
                 <label for="f-q">Tìm theo tên sản phẩm hoặc hãng</label>
-                <input id="f-q" class="cat-input" type="search" name="q" value="{{ $filters['q'] }}"
-                       maxlength="100" placeholder="Tìm văn phòng phẩm…" autocomplete="off">
+                <div class="pc-live-search"
+                     data-live-search
+                     data-suggest-url="{{ route('products.suggest') }}"
+                     data-search-url="{{ route('products.index') }}"
+                     data-scope="catalog"
+                     data-filter-form="#filter-form">
+                    <input id="f-q" class="cat-input" type="search" name="q" value="{{ $filters['q'] }}"
+                           maxlength="100" placeholder="Tìm văn phòng phẩm…" autocomplete="off"
+                           role="combobox" aria-autocomplete="list" aria-expanded="false"
+                           aria-controls="catalogLiveSearchList">
+                    <div id="catalogLiveSearchList" class="pc-live-search__panel" role="listbox" aria-label="Gợi ý sản phẩm" hidden></div>
+                </div>
             </div>
 
             <div class="cat-field cat-field--sort">
@@ -50,7 +60,9 @@
             {{-- Chỉ hiện ở tablet/mobile: mở ngăn lọc --}}
             <button type="button" class="pc-btn pc-btn--outline cat-filter-toggle"
                     data-bs-toggle="offcanvas" data-bs-target="#filterDrawer" aria-controls="filterDrawer">
-                <i class="bi bi-sliders" aria-hidden="true"></i> Bộ lọc
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+                <span>Bộ lọc</span>
+                <span id="cat-filter-badge" class="cat-filter-badge {{ $activeDrawerFilterCount < 1 ? 'd-none' : '' }}">{{ $activeDrawerFilterCount }}</span>
             </button>
         </div>
 
@@ -98,6 +110,30 @@
                     <button type="submit" class="pc-btn pc-btn--primary cat-apply">Áp dụng</button>
                 </div>
 
+                @php
+                    $pricePresets = [
+                        ['label' => 'Dưới 50k',    'min' => '',       'max' => '50000'],
+                        ['label' => '50k – 150k',  'min' => '50000',  'max' => '150000'],
+                        ['label' => '150k – 300k', 'min' => '150000', 'max' => '300000'],
+                        ['label' => 'Trên 300k',   'min' => '300000', 'max' => ''],
+                    ];
+                    $curMin = $filters['min_price'] !== null ? (string) $filters['min_price'] : '';
+                    $curMax = $filters['max_price'] !== null ? (string) $filters['max_price'] : '';
+                @endphp
+                <div class="cat-price-presets" role="group" aria-label="Gợi ý nhanh khoảng giá">
+                    <span class="cat-price-presets__label">Mức giá nhanh:</span>
+                    @foreach ($pricePresets as $preset)
+                        @php $isActivePreset = ($curMin === $preset['min'] && $curMax === $preset['max']); @endphp
+                        <button type="button"
+                                class="cat-price-preset {{ $isActivePreset ? 'is-active' : '' }}"
+                                data-min="{{ $preset['min'] }}"
+                                data-max="{{ $preset['max'] }}"
+                                aria-pressed="{{ $isActivePreset ? 'true' : 'false' }}">
+                            {{ $preset['label'] }}
+                        </button>
+                    @endforeach
+                </div>
+
                 <div class="cat-drawer__foot">
                     <button type="button" class="pc-btn pc-btn--primary" data-bs-dismiss="offcanvas" data-bs-target="#filterDrawer">Xem sản phẩm</button>
                     <button type="button" class="pc-btn pc-btn--outline btn-reset-filters">Xóa bộ lọc</button>
@@ -118,9 +154,66 @@
 (function () {
     const $form = $('#filter-form');
     const $grid = $('#product-grid');
+    const $catSelect = $('#f-category');
+    const $brandSelect = $('#f-brand');
+    const $drawerBadge = $('#cat-filter-badge');
     const basePath = new URL($form.prop('action')).pathname;   // đường dẫn tương đối: không lệch host/port
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let xhr = null, timer = null;
+    let facets = readFacets();
+
+    function readFacets() {
+        const raw = $grid.find('[data-summary]').first().attr('data-facets');
+        if (!raw) return null;
+        try {
+            return JSON.parse(raw);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    /** Dựng lại option an toàn bằng DOM (chống XSS) */
+    function rebuildSelect($select, items, placeholder, selectedVal, isCategory = false) {
+        const el = $select[0];
+        if (!el) return;
+        el.innerHTML = '';
+
+        const first = document.createElement('option');
+        first.value = '';
+        first.textContent = placeholder;
+        el.appendChild(first);
+
+        items.forEach(item => {
+            const opt = document.createElement('option');
+            if (isCategory) {
+                opt.value = item.slug;
+                opt.textContent = item.name;
+            } else {
+                opt.value = item;
+                opt.textContent = item;
+            }
+            if (opt.value === selectedVal) opt.selected = true;
+            el.appendChild(opt);
+        });
+
+        $select.val(selectedVal);
+    }
+
+    function syncDrawerBadge(count) {
+        const n = Number(count || 0);
+        if (!$drawerBadge.length) return;
+        $drawerBadge.text(n).toggleClass('d-none', n < 1);
+    }
+
+    function syncPricePresets() {
+        const min = $.trim($form.find('[name=min_price]').val() || '');
+        const max = $.trim($form.find('[name=max_price]').val() || '');
+        $form.find('.cat-price-preset').each(function () {
+            const $btn = $(this);
+            const match = String($btn.attr('data-min') || '') === min && String($btn.attr('data-max') || '') === max;
+            $btn.toggleClass('is-active', match).attr('aria-pressed', match ? 'true' : 'false');
+        });
+    }
 
     /** Đọc form -> query string gọn (bỏ giá trị rỗng và sort mặc định) */
     function queryString() {
@@ -133,13 +226,21 @@
         return p.toString();
     }
 
-    /** Sau mỗi lần tải: cập nhật dòng tóm tắt, breadcrumb, ô tìm kiếm trên header */
+    /** Sau mỗi lần tải: cập nhật dòng tóm tắt, breadcrumb, facets 2 chiều, badge và ô tìm kiếm header */
     function syncChrome() {
         const $meta = $grid.find('[data-summary]').first();
         if ($meta.length) {
             $('#cat-summary').text($meta.attr('data-summary'));
             $('#cat-crumb').text($meta.attr('data-crumb'));
+            const nextFacets = readFacets();
+            if (nextFacets) {
+                facets = nextFacets;
+                rebuildSelect($catSelect, facets.categories || [], 'Tất cả danh mục', $catSelect.val() || '', true);
+                rebuildSelect($brandSelect, facets.brands || [], 'Tất cả hãng', $brandSelect.val() || '', false);
+            }
+            syncDrawerBadge($meta.attr('data-drawer-count'));
         }
+        syncPricePresets();
         $('.site-header input[name=q]').val($form.find('[name=q]').val());
     }
 
@@ -175,13 +276,66 @@
         });
     }
 
-    // --- Sự kiện ---
-    $form.on('change', 'select', apply);                                                   // danh mục, hãng, sắp xếp
+    // --- Sự kiện lọc chéo 2 chiều Danh mục <-> Hãng (phản ứng 0ms từ facets map) ---
+    $catSelect.on('change', function () {
+        const cat = $(this).val() || '';
+        if (facets) {
+            const validBrands = cat ? (facets.categoryBrands?.[cat] || []) : (facets.allBrands || []);
+            let curBrand = $brandSelect.val() || '';
+            if (curBrand && !validBrands.includes(curBrand)) {
+                curBrand = '';
+            }
+            rebuildSelect($brandSelect, validBrands, 'Tất cả hãng', curBrand, false);
+        }
+        apply();
+    });
+
+    $brandSelect.on('change', function () {
+        const brand = $(this).val() || '';
+        if (facets) {
+            const allCats = facets.allCategories || [];
+            const validSlugs = brand ? (facets.brandCategories?.[brand] || []) : null;
+            const validCats = validSlugs ? allCats.filter(c => validSlugs.includes(c.slug)) : allCats;
+            let curCat = $catSelect.val() || '';
+            if (curCat && validSlugs && !validSlugs.includes(curCat)) {
+                curCat = '';
+            }
+            rebuildSelect($catSelect, validCats, 'Tất cả danh mục', curCat, true);
+        }
+        apply();
+    });
+
+    $('#f-sort').on('change', apply);
+
+    $form.on('click', '.cat-price-preset', function () {
+        const $btn = $(this);
+        if ($btn.hasClass('is-active')) {
+            resetFields(['price']);
+        } else {
+            $form.find('[name=min_price]').val($btn.attr('data-min') || '');
+            $form.find('[name=max_price]').val($btn.attr('data-max') || '');
+        }
+        syncPricePresets();
+        apply();
+    });
+
     $form.on('input', '[name=q],[name=min_price],[name=max_price]', function () {          // gõ -> chờ 450ms rồi lọc
+        if (this.name === 'min_price' || this.name === 'max_price') syncPricePresets();
         clearTimeout(timer);
         timer = setTimeout(apply, 450);
     });
     $form.on('submit', e => { e.preventDefault(); apply(); });                             // Enter / nút Áp dụng
+
+    // Sự kiện tùy chỉnh từ live search (widgets.js)
+    $form.on('pc:catalog-apply', apply);
+    $form.on('pc:catalog-search-all', function () {
+        resetFields(['category', 'brand']);
+        if (facets) {
+            rebuildSelect($catSelect, facets.allCategories || [], 'Tất cả danh mục', '', true);
+            rebuildSelect($brandSelect, facets.allBrands || [], 'Tất cả hãng', '', false);
+        }
+        apply();
+    });
 
     $(document).on('click', '.filter-chip', function () {                                  // bỏ 1 bộ lọc
         resetFields([$(this).data('clear')]);
@@ -191,6 +345,11 @@
     $(document).on('click', '.btn-reset-filters', function () {                            // bỏ hết
         resetFields(['q', 'category', 'brand', 'price']);
         $form.find('[name=sort]').val('newest');
+        if (facets) {
+            rebuildSelect($catSelect, facets.allCategories || [], 'Tất cả danh mục', '', true);
+            rebuildSelect($brandSelect, facets.allBrands || [], 'Tất cả hãng', '', false);
+        }
+        syncPricePresets();
         apply();
     });
 
@@ -204,10 +363,16 @@
     // Nút Back/Forward của trình duyệt: đồng bộ lại form theo URL rồi tải kết quả
     window.addEventListener('popstate', function () {
         const p = new URLSearchParams(location.search);
+        if (facets) {
+            rebuildSelect($catSelect, facets.allCategories || [], 'Tất cả danh mục', p.get('category') || '', true);
+            rebuildSelect($brandSelect, facets.allBrands || [], 'Tất cả hãng', p.get('brand') || '', false);
+        } else {
+            $catSelect.val(p.get('category') || '');
+            $brandSelect.val(p.get('brand') || '');
+        }
         $form.find('[name=q],[name=min_price],[name=max_price]').each(function () { this.value = p.get(this.name) || ''; });
-        $form.find('[name=category]').val(p.get('category') || '');
-        $form.find('[name=brand]').val(p.get('brand') || '');
         $form.find('[name=sort]').val(p.get('sort') || 'newest');
+        syncPricePresets();
         load(location.pathname + location.search, false);
     });
 })();

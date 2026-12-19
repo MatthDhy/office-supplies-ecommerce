@@ -1,6 +1,9 @@
 {{-- Phần kết quả: được include ở index và được controller trả riêng khi gọi AJAX.
-     data-summary / data-crumb: JS đọc để cập nhật dòng tóm tắt và breadcrumb phía trên. --}}
-<div data-summary="{{ $summary }}" data-crumb="{{ $categoryName ?? 'Tất cả văn phòng phẩm' }}">
+     data-summary / data-crumb / data-facets / data-drawer-count: JS đọc để đồng bộ header, breadcrumb & lọc chéo. --}}
+<div data-summary="{{ $summary }}"
+     data-crumb="{{ $categoryName ?? 'Tất cả văn phòng phẩm' }}"
+     data-facets='@json($facets)'
+     data-drawer-count="{{ $activeDrawerFilterCount }}">
 
     {{-- Thẻ bộ lọc đang bật --}}
     <div class="cat-chips">

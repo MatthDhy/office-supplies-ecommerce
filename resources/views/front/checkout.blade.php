@@ -63,7 +63,7 @@
 
                     <div class="d-flex flex-column gap-2">
                         @foreach ($addresses as $addr)
-                            <label class="d-flex align-items-start gap-2 p-2 border rounded bg-white" style="cursor:pointer;">
+                            <label class="od-choice od-choice--compact">
                                 <input type="radio"
                                        name="saved_address_choice"
                                        form="saved-address-picker"
@@ -126,7 +126,7 @@
                 <h2 class="od-h3">Phương thức thanh toán</h2>
 
                 <div class="d-flex flex-column gap-2">
-                    <label class="d-flex align-items-start gap-2 p-3 border rounded bg-white" style="cursor:pointer;">
+                    <label class="od-choice">
                         <input type="radio" name="payment_method" value="cod" class="form-check-input mt-1"
                                @checked($initMethod === 'cod')>
                         <span>
@@ -135,7 +135,7 @@
                         </span>
                     </label>
 
-                    <label class="d-flex align-items-start gap-2 p-3 border rounded bg-white" style="cursor:pointer;">
+                    <label class="od-choice">
                         <input type="radio" name="payment_method" value="sepay" class="form-check-input mt-1"
                                @checked($initMethod === 'sepay')>
                         <span>

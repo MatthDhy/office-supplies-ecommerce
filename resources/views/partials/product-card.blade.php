@@ -4,6 +4,9 @@
     $meta       = collect([mb_strtoupper($product->category?->name ?? ''), $product->brand])->filter()->implode(' · ');
     $soldOut    = $product->stock < 1;
     $inWishlist = in_array($product->id, $wishlistIds ?? [], true);
+    $discount   = ($product->is_on_sale && $product->price > 0)
+        ? (int) round((1 - $product->final_price / $product->price) * 100)
+        : 0;
 @endphp
 <article class="pc-card">
     <div class="pc-card__media">
@@ -12,7 +15,7 @@
                          tabindex="-1" aria-hidden="true" />
 
         @if ($product->is_on_sale)
-            <span class="pc-badge-sale">SALE</span>
+            <span class="pc-badge-sale">SALE{{ $discount > 0 ? ' -' . $discount . '%' : '' }}</span>
         @endif
 
         {{-- [B] handler .btn-wishlist viết trong app.js (đổi bi-heart <-> bi-heart-fill) --}}

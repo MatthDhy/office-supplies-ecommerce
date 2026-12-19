@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Route;
 // ============ PUBLIC (ai cũng vào được) ============
 Route::get('/', [HomeController::class, 'index'])->name('home');                              // [A]
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');        // [B] list + search + filter + sort
+Route::get('/products/suggest', [ProductController::class, 'suggest'])
+    ->middleware('throttle:60,1')
+    ->name('products.suggest');                                                                 // [B] live search suggest
 Route::get('/products/{product:slug}', [ProductController::class, 'show'])->name('products.show'); // [B]
 Route::get('/info/{slug}', [PageController::class, 'show'])->name('pages.show');               // [B]
 Route::get('/coupons/available', [CouponController::class, 'available'])

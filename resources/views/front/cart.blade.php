@@ -13,6 +13,7 @@
     $freeShipFrom = \App\Services\OrderService::FREE_SHIP_THRESHOLD;
     $shippingFee = app(\App\Services\OrderService::class)->shippingFee($cart['subtotal']);
     $missing = max(0, $freeShipFrom - $cart['subtotal']);
+    $freeShipPct = $freeShipFrom > 0 ? min(100, (int) round(($cart['subtotal'] / $freeShipFrom) * 100)) : 100;
 @endphp
 
 <div class="pc-container cat">
@@ -112,12 +113,17 @@
 
             {{-- ============ TỔNG KẾT GIỎ HÀNG ============ --}}
             <aside class="od-side">
-                <div class="od-alert {{ $missing > 0 ? 'od-alert--info' : 'od-alert--success' }}" id="cart-freeship-box">
-                    @if ($missing > 0)
-                        <span>Mua thêm <strong>{{ $money($missing) }}</strong> để được <strong>miễn phí vận chuyển</strong>.</span>
-                    @else
-                        <span>Đơn hàng của bạn đã đủ điều kiện <strong>miễn phí vận chuyển</strong>!</span>
-                    @endif
+                <div class="od-alert od-alert--stack {{ $missing > 0 ? 'od-alert--info' : 'od-alert--success' }}" id="cart-freeship-box">
+                    <span id="cart-freeship-text">
+                        @if ($missing > 0)
+                            Mua thêm <strong>{{ $money($missing) }}</strong> để được <strong>miễn phí vận chuyển</strong>.
+                        @else
+                            Đơn hàng của bạn đã đủ điều kiện <strong>miễn phí vận chuyển</strong>!
+                        @endif
+                    </span>
+                    <div class="od-progress" aria-hidden="true">
+                        <span class="od-progress__bar" id="cart-freeship-bar" style="width: {{ $freeShipPct }}%"></span>
+                    </div>
                 </div>
 
                 <section class="od-box" aria-labelledby="cart-sum-title">
@@ -214,12 +220,23 @@
         $('#cart-total').text(fmt(subtotal + ship));
 
         const $fs = $('#cart-freeship-box');
+        const $fsText = $('#cart-freeship-text');
+        const pct = freeShipFrom > 0 ? Math.min(100, Math.round((subtotal / freeShipFrom) * 100)) : 100;
+        $('#cart-freeship-bar').css('width', pct + '%');
         if (missing > 0) {
-            $fs.removeClass('od-alert--success').addClass('od-alert--info')
-               .html(`<span>Mua thêm <strong>${fmt(missing)}</strong> để được <strong>miễn phí vận chuyển</strong>.</span>`);
+            $fs.removeClass('od-alert--success').addClass('od-alert--info');
+            $fsText.empty()
+                .append(document.createTextNode('Mua thêm '))
+                .append($('<strong></strong>').text(fmt(missing)))
+                .append(document.createTextNode(' để được '))
+                .append($('<strong></strong>').text('miễn phí vận chuyển'))
+                .append(document.createTextNode('.'));
         } else {
-            $fs.removeClass('od-alert--info').addClass('od-alert--success')
-               .html('<span>Đơn hàng của bạn đã đủ điều kiện <strong>miễn phí vận chuyển</strong>!</span>');
+            $fs.removeClass('od-alert--info').addClass('od-alert--success');
+            $fsText.empty()
+                .append(document.createTextNode('Đơn hàng của bạn đã đủ điều kiện '))
+                .append($('<strong></strong>').text('miễn phí vận chuyển'))
+                .append(document.createTextNode('!'));
         }
     }
 

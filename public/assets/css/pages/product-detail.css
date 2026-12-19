@@ -39,8 +39,9 @@
     border: var(--pc-border); border-radius: var(--radius-control); background: var(--color-white); overflow: hidden;
     box-shadow: 0 2px 0 var(--color-ink);
 }
-.pd-qty button { width: 42px; border: 0; background: transparent; font-size: 17px; cursor: pointer; }
-.pd-qty button:hover { background: var(--color-butter); }
+.pd-qty button { width: 42px; border: 0; background: transparent; font-size: 17px; cursor: pointer; transition: background-color .14s ease, opacity .14s ease; }
+.pd-qty button:hover:not(:disabled) { background: var(--color-butter); }
+.pd-qty button:disabled { opacity: .35; cursor: not-allowed; background: transparent; }
 .pd-qty input {
     width: 52px; min-height: 44px; border: 0; border-inline: var(--pc-border);
     text-align: center; font: 600 14px var(--font-ui); background: transparent; -moz-appearance: textfield;

@@ -59,22 +59,77 @@ class ProductController extends Controller
         // id giảm dần làm khóa phụ để phân trang ổn định khi nhiều sản phẩm trùng giá / cùng thời điểm
         $products = $query->orderByDesc('products.id')->paginate(self::PER_PAGE)->withQueryString();
 
-        $categories   = Category::active()->orderBy('name')->get(['id', 'name', 'slug']);
+        $allCategories = Category::active()->orderBy('name')->get(['id', 'name', 'slug']);
+
+        // 1 query duy nhất lấy các cặp (category_slug, brand) khả dụng để lọc chéo 2 chiều
+        $pairs = Product::available()
+            ->join('categories', 'categories.id', '=', 'products.category_id')
+            ->whereNotNull('products.brand')
+            ->where('products.brand', '!=', '')
+            ->select('categories.slug as category_slug', 'products.brand')
+            ->distinct()
+            ->get();
+
+        $categoryBrands = [];
+        $brandCategories = [];
+        $allBrandsMap = [];
+        foreach ($pairs as $pair) {
+            $slug  = (string) $pair->category_slug;
+            $brand = (string) $pair->brand;
+            $categoryBrands[$slug][$brand] = $brand;
+            $brandCategories[$brand][$slug] = $slug;
+            $allBrandsMap[$brand] = $brand;
+        }
+        foreach ($categoryBrands as $slug => $list) {
+            $vals = array_values($list);
+            sort($vals, SORT_NATURAL | SORT_FLAG_CASE);
+            $categoryBrands[$slug] = $vals;
+        }
+        foreach ($brandCategories as $brand => $list) {
+            $brandCategories[$brand] = array_values($list);
+        }
+        $allBrands = array_values($allBrandsMap);
+        sort($allBrands, SORT_NATURAL | SORT_FLAG_CASE);
+
+        // Danh mục chỉ giữ những danh mục có sản phẩm thuộc hãng đang chọn
+        $categories = $f['brand'] !== ''
+            ? $allCategories->filter(fn ($c) => in_array($c->slug, $brandCategories[$f['brand']] ?? [], true))->values()
+            : $allCategories;
+
+        // Hãng chỉ giữ những hãng có sản phẩm thuộc danh mục đang chọn
+        $brands = $f['category'] !== ''
+            ? collect($categoryBrands[$f['category']] ?? [])
+            : collect($allBrands);
+
+        $facets = [
+            'categories'      => $categories->map(fn ($c) => ['slug' => $c->slug, 'name' => $c->name])->values()->all(),
+            'brands'          => $brands->values()->all(),
+            'allCategories'   => $allCategories->map(fn ($c) => ['slug' => $c->slug, 'name' => $c->name])->values()->all(),
+            'allBrands'       => $allBrands,
+            'categoryBrands'  => $categoryBrands,
+            'brandCategories' => $brandCategories,
+        ];
+
         $categoryName = $f['category'] !== ''
-            ? ($categories->firstWhere('slug', $f['category'])?->name ?? $f['category'])
+            ? ($allCategories->firstWhere('slug', $f['category'])?->name ?? $f['category'])
             : null;
         $chips = $this->chips($f);
+        $activeDrawerFilterCount = ($f['category'] !== '' ? 1 : 0)
+            + ($f['brand'] !== '' ? 1 : 0)
+            + (($f['min_price'] !== null || $f['max_price'] !== null) ? 1 : 0);
 
         $data = [
-            'products'     => $products,
-            'categories'  => $categories,
-            'brands'       => Product::available()->whereNotNull('brand')->distinct()->orderBy('brand')->pluck('brand'),
-            'filters'     => $f,
-            'categoryName' => $categoryName,
-            'chips'       => $chips,
-            'hasFilters'  => $categoryName !== null || count($chips) > 0,
-            'summary'     => number_format($products->total(), 0, ',', '.') . ' sản phẩm · ' . ($categoryName ?? 'Tất cả văn phòng phẩm'),
-            'sortOptions' => self::SORTS,
+            'products'                => $products,
+            'categories'              => $categories,
+            'brands'                  => $brands,
+            'facets'                  => $facets,
+            'activeDrawerFilterCount' => $activeDrawerFilterCount,
+            'filters'                 => $f,
+            'categoryName'            => $categoryName,
+            'chips'                   => $chips,
+            'hasFilters'              => $categoryName !== null || count($chips) > 0,
+            'summary'                 => number_format($products->total(), 0, ',', '.') . ' sản phẩm · ' . ($categoryName ?? 'Tất cả văn phòng phẩm'),
+            'sortOptions'             => self::SORTS,
         ];
 
         // AJAX chỉ lấy phần kết quả (HTML); vào thẳng URL thì trả cả trang.
@@ -82,6 +137,80 @@ class ProductController extends Controller
         $view = $request->ajax() ? 'front.products._grid' : 'front.products.index';
 
         return response()->view($view, $data)->header('Vary', 'X-Requested-With');
+    }
+
+    /** GET /products/suggest  (?q=&category=&brand=) — Live search gợi ý tối đa 6 sản phẩm */
+    public function suggest(Request $request)
+    {
+        $text = function (string $key, int $max = 100) use ($request): string {
+            $v = $request->query($key);
+            return is_scalar($v) ? mb_substr(trim((string) $v), 0, $max) : '';
+        };
+
+        $q        = $text('q', 100);
+        $category = $text('category', 180);
+        $brand    = $text('brand', 100);
+
+        if ($q === '') {
+            return $this->success([
+                'q'            => '',
+                'items'        => [],
+                'total'        => 0,
+                'global_total' => 0,
+                'filtered'     => false,
+            ]);
+        }
+
+        $escaped    = addcslashes($q, '%_\\');
+        $like       = '%' . $escaped . '%';
+        $prefixLike = $escaped . '%';
+
+        $baseQuery = Product::available()
+            ->with('category:id,name,slug')
+            ->where(fn ($w) => $w->where('products.name', 'like', $like)->orWhere('products.brand', 'like', $like));
+
+        $isFiltered  = ($category !== '' || $brand !== '');
+        $globalTotal = $isFiltered ? (clone $baseQuery)->count() : null;
+
+        $scopedQuery = (clone $baseQuery)
+            ->when($category !== '', fn ($query) => $query->whereHas('category', fn ($c) => $c->where('slug', $category)))
+            ->when($brand !== '', fn ($query) => $query->where('products.brand', $brand));
+
+        $total = (clone $scopedQuery)->count();
+
+        $items = $scopedQuery
+            ->orderByRaw('CASE WHEN products.name LIKE ? THEN 0 ELSE 1 END', [$prefixLike])
+            ->orderByDesc('products.is_featured')
+            ->orderByDesc('products.id')
+            ->limit(6)
+            ->get()
+            ->map(fn (Product $p) => [
+                'id'               => $p->id,
+                'name'             => $p->name,
+                'slug'             => $p->slug,
+                'url'              => route('products.show', $p->slug),
+                'image_url'        => $p->imageUrl(160),
+                'tone'             => $p->tone,
+                'cutout'           => $p->has_cutout_style,
+                'image_blend'      => (bool) $p->image_blend,
+                'category_name'    => $p->category?->name ?? '',
+                'brand'            => $p->brand ?? '',
+                'final_price'      => $p->final_price,
+                'final_price_text' => $p->final_price_text,
+                'price_text'       => $p->price_text,
+                'is_on_sale'       => $p->is_on_sale,
+                'in_stock'         => $p->stock > 0,
+            ])
+            ->values()
+            ->all();
+
+        return $this->success([
+            'q'            => $q,
+            'items'        => $items,
+            'total'        => $total,
+            'global_total' => $globalTotal ?? $total,
+            'filtered'     => $isFiltered,
+        ]);
     }
 
     /** GET /products/{slug} */

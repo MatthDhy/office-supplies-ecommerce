@@ -45,24 +45,30 @@
         </div>
     </section>
 
-    {{-- Cụm 2 nút tròn xếp dọc --}}
+    {{-- Cụm nút tròn xếp dọc --}}
     <div class="pc-widget-stack">
+        <button type="button" id="pcBackToTop" class="pc-widget-fab pc-widget-fab--top"
+                aria-label="Lên đầu trang" hidden>
+            <i class="bi bi-arrow-up" aria-hidden="true"></i>
+            <span class="pc-widget-fab__tip" aria-hidden="true">Lên đầu trang</span>
+        </button>
+
         <button type="button" class="pc-widget-fab pc-widget-fab--butter"
                 data-widget-toggle="pcWidgetCoupons"
                 aria-expanded="false"
                 aria-controls="pcWidgetCoupons"
-                aria-label="Mở danh sách ưu đãi"
-                title="Ưu đãi">
+                aria-label="Mở danh sách ưu đãi">
             <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+            <span class="pc-widget-fab__tip" aria-hidden="true">Ưu đãi</span>
         </button>
 
         <button type="button" class="pc-widget-fab pc-widget-fab--mint"
                 data-widget-toggle="pcWidgetFeedback"
                 aria-expanded="false"
                 aria-controls="pcWidgetFeedback"
-                aria-label="Mở form góp ý và tư vấn"
-                title="Góp ý & tư vấn">
+                aria-label="Mở form góp ý và tư vấn">
             <i class="bi bi-chat-dots" aria-hidden="true"></i>
+            <span class="pc-widget-fab__tip" aria-hidden="true">Góp ý &amp; tư vấn</span>
         </button>
     </div>
 </div>

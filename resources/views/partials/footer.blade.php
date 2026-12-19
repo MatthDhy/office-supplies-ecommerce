@@ -53,18 +53,32 @@
                     <div class="pc-footer__socials" aria-label="Mạng xã hội {{ $brand }}">
                         @foreach ($socialItems as $key => [$label, $icon])
                             @php $url = trim((string) ($socials[$key] ?? '')); @endphp
-                            <a class="pc-icon-btn pc-icon-btn--sm"
-                               href="{{ $url !== '' ? $url : '#' }}"
-                               target="_blank"
-                               rel="noopener noreferrer"
-                               aria-label="{{ $label }} của {{ $brand }}"
-                               title="{{ $label }}">
-                                @if ($icon)
-                                    <i class="bi {{ $icon }}" aria-hidden="true"></i>
-                                @else
-                                    <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
-                                @endif
-                            </a>
+                            @if ($url !== '')
+                                <a class="pc-icon-btn pc-icon-btn--sm"
+                                   href="{{ $url }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   aria-label="{{ $label }} của {{ $brand }}"
+                                   title="{{ $label }}">
+                                    @if ($icon)
+                                        <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                                    @else
+                                        <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
+                                    @endif
+                                </a>
+                            @else
+                                <button type="button"
+                                        class="pc-icon-btn pc-icon-btn--sm js-social-soon"
+                                        data-social-name="{{ $label }}"
+                                        aria-label="{{ $label }} của {{ $brand }} (đang cập nhật)"
+                                        title="{{ $label }} — đang cập nhật">
+                                    @if ($icon)
+                                        <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                                    @else
+                                        <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
+                                    @endif
+                                </button>
+                            @endif
                         @endforeach
                     </div>
                 </div>
@@ -128,18 +142,32 @@
                 <div class="pc-footer__socials" aria-label="Mạng xã hội {{ $brand }}">
                     @foreach ($socialItems as $key => [$label, $icon])
                         @php $url = trim((string) ($socials[$key] ?? '')); @endphp
-                        <a class="pc-icon-btn pc-icon-btn--sm"
-                           href="{{ $url !== '' ? $url : '#' }}"
-                           target="_blank"
-                           rel="noopener noreferrer"
-                           aria-label="{{ $label }} của {{ $brand }}"
-                           title="{{ $label }}">
-                            @if ($icon)
-                                <i class="bi {{ $icon }}" aria-hidden="true"></i>
-                            @else
-                                <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
-                            @endif
-                        </a>
+                        @if ($url !== '')
+                            <a class="pc-icon-btn pc-icon-btn--sm"
+                               href="{{ $url }}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               aria-label="{{ $label }} của {{ $brand }}"
+                               title="{{ $label }}">
+                                @if ($icon)
+                                    <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                                @else
+                                    <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
+                                @endif
+                            </a>
+                        @else
+                            <button type="button"
+                                    class="pc-icon-btn pc-icon-btn--sm js-social-soon"
+                                    data-social-name="{{ $label }}"
+                                    aria-label="{{ $label }} của {{ $brand }} (đang cập nhật)"
+                                    title="{{ $label }} — đang cập nhật">
+                                @if ($icon)
+                                    <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                                @else
+                                    <span class="pc-zalo-badge" aria-hidden="true">Zalo</span>
+                                @endif
+                            </button>
+                        @endif
                     @endforeach
                 </div>
             </div>

@@ -243,11 +243,42 @@ class WidgetsAndFeedbackTest extends TestCase
         Category::create(['name' => 'Bút máy', 'slug' => 'but-may', 'status' => 'active']);
         Category::create(['name' => 'Danh mục ẩn', 'slug' => 'an', 'status' => 'inactive']);
 
-        $this->get(route('feedback.create'))
+        // 1. Trang /feedback: chỉ mở nhóm Hỗ trợ, không còn nhóm Tài khoản trong #siteDrawer
+        $feedbackRes = $this->get(route('feedback.create'))
             ->assertOk()
             ->assertSee('PAPER CLUB')
             ->assertSee('Bút máy')
             ->assertDontSee('Danh mục ẩn')
             ->assertSee('Góp ý &amp; tư vấn', false);
+
+        $html = $feedbackRes->getContent();
+        $this->assertMatchesRegularExpression('/id="siteDrawer".*id="siteDrawerAccordion"/s', $html);
+        $this->assertMatchesRegularExpression('/id="drawerAccSupport" class="collapse show"/', $html);
+        $this->assertMatchesRegularExpression('/id="drawerAccNav" class="collapse "/', $html);
+        $this->assertMatchesRegularExpression('/id="drawerAccCats" class="collapse "/', $html);
+
+        $drawerStart = strpos($html, 'id="siteDrawer"');
+        $this->assertNotFalse($drawerStart);
+        $mainStart = strpos($html, '<main class="pc-main">', $drawerStart);
+        $this->assertNotFalse($mainStart);
+        $drawerHtml = substr($html, $drawerStart, $mainStart - $drawerStart);
+        $this->assertStringNotContainsString('Tài khoản', $drawerHtml);
+        $this->assertStringNotContainsString(route('login'), $drawerHtml);
+        $this->assertStringNotContainsString(route('register'), $drawerHtml);
+
+        // Không còn thẻ <a href="#" target="_blank"> cho MXH chưa cấu hình
+        $this->assertStringNotContainsString('href="#"', $html);
+
+        // 2. Trang chủ: chỉ mở nhóm Điều hướng
+        $homeHtml = $this->get(route('home'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="drawerAccNav" class="collapse show"/', $homeHtml);
+        $this->assertMatchesRegularExpression('/id="drawerAccCats" class="collapse "/', $homeHtml);
+        $this->assertMatchesRegularExpression('/id="drawerAccSupport" class="collapse "/', $homeHtml);
+
+        // 3. Trang /products?category=but-may: chỉ mở nhóm Danh mục sản phẩm (không mở Điều hướng)
+        $catHtml = $this->get(route('products.index', ['category' => 'but-may']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/id="drawerAccCats" class="collapse show"/', $catHtml);
+        $this->assertMatchesRegularExpression('/id="drawerAccNav" class="collapse "/', $catHtml);
+        $this->assertMatchesRegularExpression('/id="drawerAccSupport" class="collapse "/', $catHtml);
     }
 }

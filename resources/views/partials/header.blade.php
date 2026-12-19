@@ -19,6 +19,11 @@
         ['Điều khoản sử dụng',  route('pages.show', 'dieu-khoan-su-dung'), request()->is('info/dieu-khoan-su-dung')],
         ['Góp ý & tư vấn',      route('feedback.create'),                  request()->routeIs('feedback.*')],
     ];
+
+    $showHeaderSearch    = $queryQ !== '' && !request()->routeIs('products.index');
+    $drawerCatActive     = $drawerCats->isNotEmpty() && request()->routeIs('products.*') && filled(request('category'));
+    $drawerSupportActive = collect($supportLinks)->contains(fn ($item) => $item[2]);
+    $drawerNavActive     = !$drawerCatActive && !$drawerSupportActive && collect($navLinks)->contains(fn ($item) => $item[2]);
 @endphp
 
 {{-- Dải thông báo trên cùng --}}
@@ -56,7 +61,7 @@
                     <a class="pc-nav-pill__link {{ $active ? 'is-active' : '' }}" href="{{ $url }}">{{ $label }}</a>
                 @endforeach
                 <button type="button" class="pc-nav-pill__search" data-bs-toggle="collapse" data-bs-target="#headerSearchBar"
-                        aria-expanded="{{ $queryQ !== '' ? 'true' : 'false' }}" aria-controls="headerSearchBar" aria-label="Tìm kiếm sản phẩm">
+                        aria-expanded="{{ $showHeaderSearch ? 'true' : 'false' }}" aria-controls="headerSearchBar" aria-label="Tìm kiếm sản phẩm">
                     <i class="bi bi-search" aria-hidden="true"></i>
                 </button>
             </nav>
@@ -64,7 +69,7 @@
             {{-- Cụm nút tròn thao tác nhanh bên phải --}}
             <div class="pc-header__actions">
                 <button type="button" class="pc-icon-btn d-lg-none" data-bs-toggle="collapse" data-bs-target="#headerSearchBar"
-                        aria-expanded="{{ $queryQ !== '' ? 'true' : 'false' }}" aria-controls="headerSearchBar" aria-label="Tìm kiếm sản phẩm">
+                        aria-expanded="{{ $showHeaderSearch ? 'true' : 'false' }}" aria-controls="headerSearchBar" aria-label="Tìm kiếm sản phẩm">
                     <i class="bi bi-search" aria-hidden="true"></i>
                 </button>
 
@@ -76,7 +81,7 @@
 
                 <a class="pc-icon-btn" href="{{ route('cart.index') }}" aria-label="Giỏ hàng" title="Giỏ hàng">
                     <i class="bi bi-bag" aria-hidden="true"></i>
-                    <span id="cart-count" class="pc-cart-badge">{{ $cartCount }}</span>
+                    <span id="cart-count" class="pc-cart-badge {{ $cartCount < 1 ? 'is-empty' : '' }}">{{ $cartCount }}</span>
                 </a>
 
                 @guest
@@ -114,21 +119,30 @@
         </div>
 
         {{-- Thanh tìm nhanh thả xuống gọn gàng (giữ input[name=q] bên trong .site-header để đồng bộ JS) --}}
-        <div class="collapse {{ $queryQ !== '' ? 'show' : '' }}" id="headerSearchBar">
+        <div class="collapse {{ $showHeaderSearch ? 'show' : '' }}" id="headerSearchBar">
             <div class="pc-search-bar">
-                <form class="pc-search-form" action="{{ route('products.index') }}" method="GET">
-                    <input class="pc-search-input" type="search" name="q" value="{{ $queryQ }}"
-                           placeholder="Tìm bút, vở, giấy in, máy tính, balo..." aria-label="Từ khóa tìm kiếm">
-                    <button class="pc-btn pc-btn--primary" style="min-height:42px;padding:0 18px;" type="submit">
-                        <i class="bi bi-search" aria-hidden="true"></i> Tìm
-                    </button>
-                </form>
+                <div class="pc-live-search pc-search-wrap"
+                     data-live-search
+                     data-suggest-url="{{ route('products.suggest') }}"
+                     data-search-url="{{ route('products.index') }}"
+                     data-scope="global">
+                    <form class="pc-search-form" action="{{ route('products.index') }}" method="GET">
+                        <input class="pc-search-input" type="search" name="q" value="{{ $queryQ }}"
+                               placeholder="Tìm bút, vở, giấy in, máy tính, balo..." aria-label="Từ khóa tìm kiếm"
+                               autocomplete="off" role="combobox" aria-autocomplete="list"
+                               aria-expanded="false" aria-controls="headerLiveSearchList">
+                        <button class="pc-btn pc-btn--primary" style="min-height:42px;padding:0 18px;" type="submit">
+                            <i class="bi bi-search" aria-hidden="true"></i> Tìm
+                        </button>
+                    </form>
+                    <div id="headerLiveSearchList" class="pc-live-search__panel" role="listbox" aria-label="Gợi ý sản phẩm" hidden></div>
+                </div>
             </div>
         </div>
     </div>
 </header>
 
-{{-- Offcanvas Menu Toàn Site (hiện ở mọi độ rộng màn hình) --}}
+{{-- Offcanvas Menu Toàn Site tinh gọn dạng Accordion (bỏ nhóm Tài khoản vì đã có trên header) --}}
 <div class="offcanvas offcanvas-start pc-mobile-drawer" tabindex="-1" id="siteDrawer" aria-labelledby="siteDrawerLabel">
     <div class="offcanvas-header border-bottom border-dark">
         <span class="pc-brand" id="siteDrawerLabel">
@@ -138,68 +152,87 @@
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
     </div>
     <div class="offcanvas-body pc-drawer__body">
-        <div class="pc-drawer__group">
-            <h2 class="pc-drawer__heading">Điều hướng</h2>
-            <nav class="pc-mobile-nav" aria-label="Điều hướng trong ngăn kéo">
-                @foreach ($navLinks as [$label, $url, $active])
-                    <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
-                        <span>{{ $label }}</span>
-                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                    </a>
-                @endforeach
-            </nav>
-        </div>
-
-        @if ($drawerCats->isNotEmpty())
-            <div class="pc-drawer__group">
-                <h2 class="pc-drawer__heading">Danh mục sản phẩm</h2>
-                <nav class="pc-mobile-nav pc-mobile-nav--compact" aria-label="Danh mục sản phẩm">
-                    @foreach ($drawerCats as $cat)
-                        @php $catActive = request()->routeIs('products.*') && request('category') === $cat->slug; @endphp
-                        <a class="{{ $catActive ? 'is-active' : '' }}" href="{{ route('products.index', ['category' => $cat->slug]) }}">
-                            <span>{{ $cat->name }}</span>
-                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
-                        </a>
-                    @endforeach
-                </nav>
-            </div>
-        @endif
-
-        <div class="pc-drawer__group">
-            <h2 class="pc-drawer__heading">Tài khoản</h2>
-            @auth
-                <nav class="pc-mobile-nav pc-mobile-nav--compact" aria-label="Tài khoản của tôi">
-                    <a class="{{ request()->routeIs('orders.*') ? 'is-active' : '' }}" href="{{ route('orders.index') }}">
-                        <span>Đơn hàng của tôi</span>
-                        <i class="bi bi-receipt" aria-hidden="true"></i>
-                    </a>
-                    <a class="{{ request()->routeIs('wishlist.*') ? 'is-active' : '' }}" href="{{ route('wishlist.index') }}">
-                        <span>Yêu thích</span>
-                        <i class="bi bi-heart" aria-hidden="true"></i>
-                    </a>
-                    <a class="{{ request()->routeIs('profile.*') ? 'is-active' : '' }}" href="{{ route('profile.edit') }}">
-                        <span>Tài khoản</span>
-                        <i class="bi bi-person" aria-hidden="true"></i>
-                    </a>
-                </nav>
-            @else
-                <div class="d-grid gap-2">
-                    <a href="{{ route('login') }}" class="pc-btn pc-btn--outline">Đăng nhập</a>
-                    <a href="{{ route('register') }}" class="pc-btn pc-btn--primary">Đăng ký</a>
+        <div class="pc-drawer-acc" id="siteDrawerAccordion">
+            {{-- 1. Điều hướng --}}
+            <section class="pc-drawer-acc__item">
+                <button type="button"
+                        class="pc-drawer-acc__btn"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#drawerAccNav"
+                        aria-expanded="{{ $drawerNavActive ? 'true' : 'false' }}"
+                        aria-controls="drawerAccNav">
+                    <span class="pc-drawer-acc__title">
+                        <i class="bi bi-compass" aria-hidden="true"></i>
+                        <span>Điều hướng</span>
+                    </span>
+                    <i class="bi bi-chevron-down pc-drawer-acc__chevron" aria-hidden="true"></i>
+                </button>
+                <div id="drawerAccNav" class="collapse {{ $drawerNavActive ? 'show' : '' }}" data-bs-parent="#siteDrawerAccordion">
+                    <nav class="pc-drawer-list" aria-label="Điều hướng trong ngăn kéo">
+                        @foreach ($navLinks as [$label, $url, $active])
+                            <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
+                                <span>{{ $label }}</span>
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        @endforeach
+                    </nav>
                 </div>
-            @endauth
-        </div>
+            </section>
 
-        <div class="pc-drawer__group">
-            <h2 class="pc-drawer__heading">Hỗ trợ</h2>
-            <nav class="pc-mobile-nav pc-mobile-nav--compact" aria-label="Hỗ trợ khách hàng">
-                @foreach ($supportLinks as [$label, $url, $active])
-                    <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
-                        <span>{{ $label }}</span>
-                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                    </a>
-                @endforeach
-            </nav>
+            {{-- 2. Danh mục sản phẩm --}}
+            @if ($drawerCats->isNotEmpty())
+                <section class="pc-drawer-acc__item">
+                    <button type="button"
+                            class="pc-drawer-acc__btn"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#drawerAccCats"
+                            aria-expanded="{{ $drawerCatActive ? 'true' : 'false' }}"
+                            aria-controls="drawerAccCats">
+                        <span class="pc-drawer-acc__title">
+                            <i class="bi bi-grid" aria-hidden="true"></i>
+                            <span>Danh mục sản phẩm</span>
+                        </span>
+                        <i class="bi bi-chevron-down pc-drawer-acc__chevron" aria-hidden="true"></i>
+                    </button>
+                    <div id="drawerAccCats" class="collapse {{ $drawerCatActive ? 'show' : '' }}" data-bs-parent="#siteDrawerAccordion">
+                        <nav class="pc-drawer-list" aria-label="Danh mục sản phẩm">
+                            @foreach ($drawerCats as $cat)
+                                @php $catActive = request()->routeIs('products.*') && request('category') === $cat->slug; @endphp
+                                <a class="{{ $catActive ? 'is-active' : '' }}" href="{{ route('products.index', ['category' => $cat->slug]) }}">
+                                    <span>{{ $cat->name }}</span>
+                                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                </a>
+                            @endforeach
+                        </nav>
+                    </div>
+                </section>
+            @endif
+
+            {{-- 3. Hỗ trợ --}}
+            <section class="pc-drawer-acc__item">
+                <button type="button"
+                        class="pc-drawer-acc__btn"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#drawerAccSupport"
+                        aria-expanded="{{ $drawerSupportActive ? 'true' : 'false' }}"
+                        aria-controls="drawerAccSupport">
+                    <span class="pc-drawer-acc__title">
+                        <i class="bi bi-life-preserver" aria-hidden="true"></i>
+                        <span>Hỗ trợ</span>
+                    </span>
+                    <i class="bi bi-chevron-down pc-drawer-acc__chevron" aria-hidden="true"></i>
+                </button>
+                <div id="drawerAccSupport" class="collapse {{ $drawerSupportActive ? 'show' : '' }}" data-bs-parent="#siteDrawerAccordion">
+                    <nav class="pc-drawer-list" aria-label="Hỗ trợ khách hàng">
+                        @foreach ($supportLinks as [$label, $url, $active])
+                            <a class="{{ $active ? 'is-active' : '' }}" href="{{ $url }}">
+                                <span>{{ $label }}</span>
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        @endforeach
+                    </nav>
+                </div>
+            </section>
         </div>
     </div>
 </div>

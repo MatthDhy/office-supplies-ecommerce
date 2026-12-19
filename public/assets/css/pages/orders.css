@@ -61,9 +61,33 @@
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
     margin: 0 0 24px; padding: 14px 18px; border: var(--pc-border); border-radius: var(--radius-control); font-size: 14px;
 }
+.od-alert--stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.od-progress {
+    width: 100%; height: 8px; overflow: hidden;
+    border: 1.5px solid var(--color-ink); border-radius: 999px; background: var(--color-white);
+}
+.od-progress__bar {
+    display: block; height: 100%; background: var(--color-ink);
+    transition: width .25s ease;
+}
 .od-alert--info { background: var(--color-butter); }
 .od-alert--success { background: var(--color-mint); }
 .od-alert--danger { background: var(--color-soft); }
+
+/* ---------- Thẻ chọn (địa chỉ / phương thức thanh toán) ---------- */
+.od-choice {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 14px 16px;
+    border: var(--pc-border); border-radius: var(--radius-control);
+    background: var(--color-white); cursor: pointer;
+    transition: background-color .14s ease, box-shadow .14s ease, transform .14s ease;
+}
+.od-choice--compact { padding: 10px 12px; }
+.od-choice:hover { background: var(--color-paper); transform: translateY(-1px); }
+.od-choice:has(input:checked) {
+    background: var(--color-butter);
+    box-shadow: 0 3px 0 var(--color-ink);
+}
 
 /* ---------- Bố cục chi tiết ---------- */
 .od-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 40px; align-items: start; }

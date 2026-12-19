@@ -99,7 +99,9 @@
                 </button>
 
                 <button type="button" class="pd-heart btn-wishlist" data-id="{{ $product->id }}"
-                        data-url="{{ route('wishlist.toggle') }}" aria-label="Lưu {{ $product->name }} vào yêu thích">
+                        data-url="{{ route('wishlist.toggle') }}"
+                        aria-label="Lưu {{ $product->name }} vào yêu thích"
+                        aria-pressed="{{ $inWishlist ? 'true' : 'false' }}">
                     <i class="bi {{ $inWishlist ? 'bi-heart-fill' : 'bi-heart' }}" aria-hidden="true"></i>
                 </button>
             </div>
@@ -215,6 +217,8 @@
         if (v > max) v = max;
         $qty.val(v);
         $add.data('qty', v);
+        $('#pd-minus').prop('disabled', v <= 1);
+        $('#pd-plus').prop('disabled', v >= max);
     }
 
     $('#pd-minus').on('click', () => { $qty.val((parseInt($qty.val(), 10) || 1) - 1); sync(); });
