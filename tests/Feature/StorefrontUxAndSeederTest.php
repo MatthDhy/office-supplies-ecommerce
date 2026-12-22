@@ -85,9 +85,16 @@ class StorefrontUxAndSeederTest extends TestCase
         Storage::fake('public');
         $this->seed(DatabaseSeeder::class);
 
-        // Footer /info/* route
-        $this->get(route('pages.show', 'gioi-thieu'))->assertOk()->assertSee('Paper Club');
-        $this->get(route('pages.show', 'giao-hang-doi-tra'))->assertOk();
+        // Footer /info/* routes (all 5 pages + FAQ accordion)
+        foreach (['gioi-thieu', 'giao-hang-doi-tra', 'cau-hoi-thuong-gap', 'chinh-sach-bao-mat', 'dieu-khoan-su-dung'] as $slug) {
+            $pageRes = $this->get(route('pages.show', $slug))->assertOk();
+            if ($slug === 'gioi-thieu') {
+                $pageRes->assertSee('Paper Club');
+            }
+            if ($slug === 'cau-hoi-thuong-gap') {
+                $pageRes->assertSee('pg-faq', false)->assertSee('Thanh toán VietQR hoạt động thế nào?');
+            }
+        }
 
         // Đăng ký yêu cầu mật khẩu >= 8 ký tự
         $this->post(route('register.submit'), [
@@ -97,9 +104,15 @@ class StorefrontUxAndSeederTest extends TestCase
             'password_confirmation' => '123456',
         ])->assertSessionHasErrors('password');
 
-        // Admin Dashboard, Export CSV & Print Order
+        // Admin Dashboard, Coupons (no merge conflict markers), Export CSV & Print Order
         $admin = User::where('email', 'admin@shop.test')->firstOrFail();
         $order = Order::firstOrFail();
+
+        $couponsHtml = $this->actingAs($admin)->get(route('admin.coupons.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('<<<<<<<', $couponsHtml);
+        $this->assertStringNotContainsString('=======', $couponsHtml);
+        $this->assertStringNotContainsString('>>>>>>>', $couponsHtml);
+        $this->assertStringNotContainsString('agent/work', $couponsHtml);
 
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertSee('Dashboard');
         $this->actingAs($admin)->get(route('admin.orders.print', $order))->assertOk()->assertSee($order->order_code);

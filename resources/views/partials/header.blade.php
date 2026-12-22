@@ -161,10 +161,7 @@
                         data-bs-target="#drawerAccNav"
                         aria-expanded="{{ $drawerNavActive ? 'true' : 'false' }}"
                         aria-controls="drawerAccNav">
-                    <span class="pc-drawer-acc__title">
-                        <i class="bi bi-compass" aria-hidden="true"></i>
-                        <span>Điều hướng</span>
-                    </span>
+                    <span class="pc-drawer-acc__title">Điều hướng</span>
                     <i class="bi bi-chevron-down pc-drawer-acc__chevron" aria-hidden="true"></i>
                 </button>
                 <div id="drawerAccNav" class="collapse {{ $drawerNavActive ? 'show' : '' }}" data-bs-parent="#siteDrawerAccordion">
@@ -188,10 +185,7 @@
                             data-bs-target="#drawerAccCats"
                             aria-expanded="{{ $drawerCatActive ? 'true' : 'false' }}"
                             aria-controls="drawerAccCats">
-                        <span class="pc-drawer-acc__title">
-                            <i class="bi bi-grid" aria-hidden="true"></i>
-                            <span>Danh mục sản phẩm</span>
-                        </span>
+                        <span class="pc-drawer-acc__title">Danh mục sản phẩm</span>
                         <i class="bi bi-chevron-down pc-drawer-acc__chevron" aria-hidden="true"></i>
                     </button>
                     <div id="drawerAccCats" class="collapse {{ $drawerCatActive ? 'show' : '' }}" data-bs-parent="#siteDrawerAccordion">
@@ -216,10 +210,7 @@
                         data-bs-target="#drawerAccSupport"
                         aria-expanded="{{ $drawerSupportActive ? 'true' : 'false' }}"
                         aria-controls="drawerAccSupport">
-                    <span class="pc-drawer-acc__title">
-                        <i class="bi bi-life-preserver" aria-hidden="true"></i>
-                        <span>Hỗ trợ</span>
-                    </span>
+                    <span class="pc-drawer-acc__title">Hỗ trợ</span>
                     <i class="bi bi-chevron-down pc-drawer-acc__chevron" aria-hidden="true"></i>
                 </button>
                 <div id="drawerAccSupport" class="collapse {{ $drawerSupportActive ? 'show' : '' }}" data-bs-parent="#siteDrawerAccordion">

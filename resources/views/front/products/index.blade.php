@@ -121,7 +121,7 @@
                     $curMax = $filters['max_price'] !== null ? (string) $filters['max_price'] : '';
                 @endphp
                 <div class="cat-price-presets" role="group" aria-label="Gợi ý nhanh khoảng giá">
-                    <span class="cat-price-presets__label">Mức giá nhanh:</span>
+                    <span class="cat-price-presets__label">Khoảng giá:</span>
                     @foreach ($pricePresets as $preset)
                         @php $isActivePreset = ($curMin === $preset['min'] && $curMax === $preset['max']); @endphp
                         <button type="button"
@@ -319,10 +319,15 @@
         apply();
     });
 
-    $form.on('input', '[name=q],[name=min_price],[name=max_price]', function () {          // gõ -> chờ 450ms rồi lọc
-        if (this.name === 'min_price' || this.name === 'max_price') syncPricePresets();
+    $form.on('input', '[name=min_price],[name=max_price]', function () {                   // chỉ tự lọc giá sau 600ms; ô tìm kiếm #f-q dùng gợi ý Google-style, lọc khi Enter / chọn gợi ý
+        syncPricePresets();
         clearTimeout(timer);
-        timer = setTimeout(apply, 450);
+        timer = setTimeout(apply, 600);
+    });
+    $form.on('search', '[name=q]', function () {                                           // bấm nút × xóa trong input search
+        if ($.trim(this.value) === '' && new URLSearchParams(location.search).has('q')) {
+            apply();
+        }
     });
     $form.on('submit', e => { e.preventDefault(); apply(); });                             // Enter / nút Áp dụng
 

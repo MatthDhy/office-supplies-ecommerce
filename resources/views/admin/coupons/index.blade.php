@@ -41,16 +41,12 @@
                 <tr>
                     <td class="fw-semibold">
                         {{ $c->code }}
-<<<<<<< HEAD
-                        <div><span class="badge {{ $runtimeBadge[1] }}" style="font-size:10px">{{ $runtimeBadge[0] }}</span></div>
-=======
                         <div class="d-flex flex-wrap gap-1 mt-1">
                             <span class="badge {{ $runtimeBadge[1] }}" style="font-size:10px">{{ $runtimeBadge[0] }}</span>
                             <span class="badge {{ $c->is_public ? 'bg-light text-dark border' : 'bg-dark' }}" style="font-size:10px">
                                 {{ $c->is_public ? 'Công khai' : 'Nội bộ' }}
                             </span>
                         </div>
->>>>>>> agent/work
                     </td>
                     <td>
                         @if ($c->type === 'percent')

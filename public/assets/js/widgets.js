@@ -32,8 +32,8 @@
         }
     });
 
-    // 1d) Live Search dùng chung cho Header & Trang Mua sắm
-    function appendHighlightedText(targetEl, text, query) {
+    // 1d) Live Search kiểu Google autocomplete — chỉ gợi ý chữ gọn nhẹ, KHÔNG nhấp nháy loading
+    function appendSuggestedText(targetEl, text, query) {
         const str = String(text || '');
         const q = String(query || '').trim();
         if (!q) {
@@ -49,10 +49,10 @@
             if (idx > pos) {
                 targetEl.appendChild(document.createTextNode(str.slice(pos, idx)));
             }
-            const mark = document.createElement('mark');
-            mark.className = 'pc-live-search__mark';
-            mark.textContent = str.slice(idx, idx + q.length);
-            targetEl.appendChild(mark);
+            const strong = document.createElement('strong');
+            strong.className = 'pc-live-search__match';
+            strong.textContent = str.slice(idx, idx + q.length);
+            targetEl.appendChild(strong);
             pos = idx + q.length;
             idx = lowerStr.indexOf(lowerQ, pos);
         }
@@ -66,7 +66,6 @@
         const $input = $rootEl.find('input[name="q"]').first();
         const $panel = $rootEl.find('.pc-live-search__panel').first();
         const suggestUrl = $rootEl.data('suggest-url');
-        const searchUrl = $rootEl.data('search-url') || '/products';
         const scope = $rootEl.data('scope') || 'global';
         const filterFormSel = $rootEl.data('filter-form');
         const $filterForm = filterFormSel ? $(filterFormSel) : $();
@@ -122,123 +121,77 @@
             $el[0].scrollIntoView({ block: 'nearest' });
         }
 
-        function renderState(message) {
-            $panel.empty().append($('<div class="pc-live-search__state"></div>').text(message));
-            openPanel();
+        function applySuggestion(name) {
+            $input.val(name);
+            closePanel();
+            if (scope === 'catalog' && $filterForm.length) {
+                $filterForm.trigger('pc:catalog-apply');
+            } else {
+                const form = $input.closest('form')[0];
+                if (form) form.submit();
+            }
         }
 
-        function renderResults(data, q, params) {
-            $panel.empty();
+        function renderResults(data, q) {
             const items = Array.isArray(data?.items) ? data.items : [];
             const total = Number(data?.total || 0);
             const globalTotal = Number(data?.global_total || total);
             const filtered = Boolean(data?.filtered);
             const baseId = ($panel.attr('id') || 'ls') + '-opt-';
 
-            if (!items.length) {
-                const $empty = $('<div class="pc-live-search__state"></div>');
-                $empty.append(document.createTextNode('Không tìm thấy sản phẩm cho "'));
-                $empty.append($('<strong></strong>').text(q));
-                $empty.append(document.createTextNode('".'));
-                $empty.append($('<div class="small mt-1"></div>').text('Thử tên ngắn hơn hoặc từ khóa như bút, vở, giấy in, balo.'));
-                $panel.append($empty);
+            const showGlobalFallback = scope === 'catalog' && filtered && (
+                (items.length === 0 && globalTotal > 0) ||
+                (items.length > 0 && globalTotal > total)
+            );
 
-                if (scope === 'catalog' && filtered) {
-                    const $foot = $('<div class="pc-live-search__foot"></div>');
-                    const label = globalTotal > 0
-                        ? `Tìm trong toàn bộ cửa hàng (${globalTotal})`
-                        : 'Tìm trong toàn bộ cửa hàng';
-                    const $globalBtn = $('<button type="button" class="pc-live-search__all" data-ls-option></button>')
-                        .attr('id', baseId + 'global')
-                        .attr('role', 'option')
-                        .text(label)
-                        .on('click', function () {
-                            closePanel();
-                            $filterForm.trigger('pc:catalog-search-all');
-                        });
-                    $foot.append($globalBtn);
-                    $panel.append($foot);
-                }
-
-                activeIdx = -1;
-                openPanel();
+            // Không có gợi ý phù hợp -> đóng gọn như Google, không nhấp nháy thông báo lỗi giữa lúc đang gõ
+            if (!items.length && !showGlobalFallback) {
+                closePanel();
                 return;
             }
 
             const $list = $('<div class="pc-live-search__list"></div>');
+
             items.forEach((item, idx) => {
-                const tone = item.tone || 'soft';
-                const mediaClasses = ['pc-photo', 'pc-bg-' + tone, 'pc-live-search__thumb'];
-                mediaClasses.push(item.cutout ? 'pc-photo--product' : 'pc-photo--cover');
-                if (item.image_blend) mediaClasses.push('pc-photo--multiply');
+                const $row = $('<button type="button" class="pc-live-search__item" role="option" aria-selected="false" data-ls-option></button>')
+                    .attr('id', baseId + idx);
 
-                const $row = $('<a class="pc-live-search__item" role="option" aria-selected="false" data-ls-option></a>')
-                    .attr('id', baseId + idx)
-                    .attr('href', item.url);
+                const $icon = $('<i class="bi bi-search pc-live-search__icon" aria-hidden="true"></i>');
+                const $text = $('<span class="pc-live-search__text"></span>');
+                appendSuggestedText($text[0], item.name, q);
 
-                const $thumb = $('<span></span>').addClass(mediaClasses.join(' '));
-                $thumb.append($('<img>').attr({ src: item.image_url, alt: '', loading: 'lazy' }));
-
-                const $body = $('<span class="pc-live-search__body"></span>');
-                const $name = $('<span class="pc-live-search__name d-block"></span>');
-                appendHighlightedText($name[0], item.name, q);
-
-                const metaParts = [item.category_name, item.brand].filter(Boolean);
-                const $meta = $('<span class="pc-live-search__meta d-block"></span>').text(metaParts.join(' · '));
-                $body.append($name, $meta);
-
-                const $price = $('<span class="pc-live-search__price"></span>');
-                $price.append($('<strong></strong>').text(item.final_price_text || ''));
-                if (item.is_on_sale && item.price_text) {
-                    $price.append($('<s></s>').text(item.price_text));
-                }
-                if (!item.in_stock) {
-                    $price.append($('<span class="pc-live-search__soldout"></span>').text('Hết hàng'));
+                $row.append($icon, $text);
+                if (item.category_name) {
+                    $row.append($('<span class="pc-live-search__hint"></span>').text(item.category_name));
                 }
 
-                $row.append($thumb, $body, $price);
+                $row.on('click', function () {
+                    applySuggestion(item.name);
+                });
+
                 $list.append($row);
             });
-            $panel.append($list);
 
-            const $foot = $('<div class="pc-live-search__foot"></div>');
-            const viewAllText = total > items.length
-                ? `Xem tất cả ${total} kết quả cho "${q}"`
-                : `Xem kết quả cho "${q}"`;
-
-            if (scope === 'catalog' && $filterForm.length) {
-                const $allBtn = $('<button type="button" class="pc-live-search__all" data-ls-option></button>')
-                    .attr('id', baseId + 'all')
-                    .attr('role', 'option')
-                    .text(viewAllText)
-                    .on('click', function () {
-                        closePanel();
-                        $filterForm.trigger('pc:catalog-apply');
-                    });
-                $foot.append($allBtn);
-
-                if (filtered && globalTotal > total) {
-                    const $globalBtn = $('<button type="button" class="pc-live-search__global"></button>')
-                        .text(`Tìm trong toàn bộ cửa hàng (${globalTotal})`)
-                        .on('click', function () {
-                            closePanel();
-                            $filterForm.trigger('pc:catalog-search-all');
-                        });
-                    $foot.append($globalBtn);
+            if (showGlobalFallback) {
+                if (items.length > 0) {
+                    $list.append('<hr class="pc-live-search__divider">');
                 }
-            } else {
-                const qs = new URLSearchParams({ q });
-                if (params.category) qs.set('category', params.category);
-                if (params.brand) qs.set('brand', params.brand);
-                const $allLink = $('<a class="pc-live-search__all" data-ls-option></a>')
-                    .attr('id', baseId + 'all')
-                    .attr('role', 'option')
-                    .attr('href', searchUrl + '?' + qs.toString())
-                    .text(viewAllText);
-                $foot.append($allLink);
+                const $globalRow = $('<button type="button" class="pc-live-search__item" role="option" aria-selected="false" data-ls-option></button>')
+                    .attr('id', baseId + 'global');
+                const $icon = $('<i class="bi bi-search pc-live-search__icon" aria-hidden="true"></i>');
+                const $text = $('<span class="pc-live-search__text"></span>')
+                    .text(`Tìm "${q}" trên toàn bộ cửa hàng`);
+                const $hint = $('<span class="pc-live-search__hint"></span>').text(globalTotal + ' SP');
+
+                $globalRow.append($icon, $text, $hint).on('click', function () {
+                    closePanel();
+                    $filterForm.trigger('pc:catalog-search-all');
+                });
+                $list.append($globalRow);
             }
 
-            $panel.append($foot);
+            // Thay nội dung 1 lần duy nhất khi có dữ liệu mới -> triệt tiêu nhấp nháy
+            $panel.empty().append($list);
             activeIdx = -1;
             openPanel();
         }
@@ -254,12 +207,11 @@
             const params = getScopeParams();
             const cacheKey = [scope, params.category, params.brand, q.toLowerCase()].join('|');
             if (cache.has(cacheKey)) {
-                renderResults(cache.get(cacheKey), q, params);
+                renderResults(cache.get(cacheKey), q);
                 return;
             }
 
             if (xhr) xhr.abort();
-            renderState('Đang tìm sản phẩm...');
 
             const queryObj = { q };
             if (params.category) queryObj.category = params.category;
@@ -269,12 +221,7 @@
                 .done((res) => {
                     const data = res?.data || { items: [], total: 0, global_total: 0, filtered: false };
                     cache.set(cacheKey, data);
-                    renderResults(data, q, params);
-                })
-                .fail((x, status) => {
-                    if (status !== 'abort') {
-                        renderState('Không thể tải gợi ý lúc này, vui lòng nhấn Enter để tìm.');
-                    }
+                    renderResults(data, q);
                 })
                 .always(() => {
                     if (req === xhr) xhr = null;
@@ -289,7 +236,7 @@
                 closePanel();
                 return;
             }
-            timer = setTimeout(fetchSuggestions, 250);
+            timer = setTimeout(fetchSuggestions, 200);
         });
 
         $input.on('keydown', function (e) {
@@ -303,11 +250,7 @@
                 const $el = getNavigableItems().eq(activeIdx);
                 if ($el.length) {
                     e.preventDefault();
-                    if ($el.is('a') && $el.attr('href')) {
-                        window.location.href = $el.attr('href');
-                    } else {
-                        $el.trigger('click');
-                    }
+                    $el.trigger('click');
                 }
             } else if (e.key === 'Escape') {
                 if (isOpen()) {
