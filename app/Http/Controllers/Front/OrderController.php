@@ -27,6 +27,7 @@ class OrderController extends Controller
         $status = is_string($status) && array_key_exists($status, Order::LABELS) ? $status : null;
 
         $orders = $request->user()->orders()
+            ->where('channel', Order::CHANNEL_ONLINE)
             ->withCount('items')
             ->when($status, fn ($q, $s) => $q->where('status', $s))
             ->latest('id')

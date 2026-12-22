@@ -293,37 +293,43 @@ class PaymentService
                 return;
             }
 
+            $nextStatus = $order->status === Order::PENDING
+                ? ($order->isPos() ? Order::COMPLETED : Order::CONFIRMED)
+                : $order->status;
+
             $order->update([
                 'payment_status' => 'paid',
-                'status'         => $order->status === Order::PENDING ? Order::CONFIRMED : $order->status,
+                'status'         => $nextStatus,
                 'expires_at'     => null,
             ]);
 
             $this->recordEvent(
                 $raw,
                 PaymentEvent::STATUS_PROCESSED,
-                'Xác nhận thanh toán tự động thành công.',
+                $order->isPos() ? 'Xác nhận thanh toán QR tại quầy (POS) thành công.' : 'Xác nhận thanh toán tự động thành công.',
                 $order->id,
                 $orderCode,
                 (int) $payment->amount
             );
 
-            $orderId = $order->id;
-            DB::afterCommit(function () use ($orderId) {
-                $fresh = Order::with('user', 'items', 'coupon')->find($orderId);
-                $email = $fresh?->user?->email;
-                if (!$email) {
-                    return;
-                }
-                try {
-                    Mail::to($email)->queue(new PaymentReceivedMail($fresh));
-                } catch (Throwable $e) {
-                    Log::error('Không thể gửi email xác nhận thanh toán', [
-                        'order_code' => $fresh->order_code,
-                        'error'      => $e->getMessage(),
-                    ]);
-                }
-            });
+            if (!$order->isPos()) {
+                $orderId = $order->id;
+                DB::afterCommit(function () use ($orderId) {
+                    $fresh = Order::with('user', 'items', 'coupon')->find($orderId);
+                    $email = $fresh?->user?->email;
+                    if (!$email) {
+                        return;
+                    }
+                    try {
+                        Mail::to($email)->queue(new PaymentReceivedMail($fresh));
+                    } catch (Throwable $e) {
+                        Log::error('Không thể gửi email xác nhận thanh toán', [
+                            'order_code' => $fresh->order_code,
+                            'error'      => $e->getMessage(),
+                        ]);
+                    }
+                });
+            }
         }, 3);
     }
 

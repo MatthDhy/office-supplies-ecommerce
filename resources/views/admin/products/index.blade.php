@@ -11,7 +11,13 @@
             </a>
         @endif
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ route('admin.products.barcodes') }}" class="btn btn-outline-dark">
+            <i class="bi bi-upc-scan"></i> In tem mã vạch
+            @if (($missingBarcodeCount ?? 0) > 0)
+                <span class="badge bg-warning text-dark ms-1">{{ $missingBarcodeCount }}</span>
+            @endif
+        </a>
         <a href="{{ route('admin.products.index', ['trashed' => $filters['trashed'] ? 0 : 1]) }}"
            class="btn {{ $filters['trashed'] ? 'btn-dark' : 'btn-outline-secondary' }}">
             <i class="bi bi-trash"></i> Thùng rác ({{ $trashedCount }})
@@ -24,7 +30,7 @@
     @if ($filters['trashed'])
         <input type="hidden" name="trashed" value="1">
     @endif
-    <div class="col-md-3"><input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Tìm theo tên hoặc hãng"></div>
+    <div class="col-md-3"><input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Tìm theo tên, hãng hoặc mã vạch"></div>
     <div class="col-md-2">
         <select name="category" class="form-select">
             <option value="">Tất cả danh mục</option>
@@ -77,7 +83,16 @@
                     </td>
                     <td>
                         <div class="fw-semibold">{{ $p->name }}</div>
-                        <div class="text-muted small">{{ $p->brand ?: '—' }}</div>
+                        <div class="text-muted small d-flex flex-wrap align-items-center gap-2">
+                            <span>{{ $p->brand ?: '—' }}</span>
+                            @if ($p->barcode)
+                                <span class="badge bg-light text-dark border font-monospace fw-normal" title="Mã vạch">
+                                    <i class="bi bi-upc me-1"></i>{{ $p->barcode }}
+                                </span>
+                            @else
+                                <span class="badge bg-warning-subtle text-dark border fw-normal">Chưa có mã</span>
+                            @endif
+                        </div>
                     </td>
                     <td>{{ $p->category?->name }}</td>
                     <td class="text-nowrap">
@@ -127,6 +142,12 @@
                                 <button class="btn btn-sm btn-success">Khôi phục</button>
                             </form>
                         @else
+                            @if ($p->barcode)
+                                <a href="{{ route('admin.products.barcodes', ['ids' => $p->id, 'qty' => max(1, (int) $p->stock)]) }}"
+                                   target="_blank" class="btn btn-sm btn-outline-secondary" title="In tem mã vạch">
+                                    <i class="bi bi-upc-scan"></i>
+                                </a>
+                            @endif
                             <a href="{{ route('admin.products.edit', $p) }}" class="btn btn-sm btn-outline-dark">Sửa</a>
                             <form action="{{ route('admin.products.duplicate', $p) }}" method="POST" class="d-inline">
                                 @csrf
@@ -163,6 +184,10 @@
                 <div class="text-muted small mb-2">Tồn hiện tại: <strong id="adjustStockCurrent"></strong></div>
                 <label for="adjustStockDelta" class="form-label small">Số lượng (+ nhập thêm, - xuất bớt)</label>
                 <input type="number" id="adjustStockDelta" name="delta" class="form-control" required placeholder="VD: 20 hoặc -5">
+                <div class="form-check mt-2 d-none" id="adjustStockPrintWrap">
+                    <input class="form-check-input" type="checkbox" name="print_labels" id="adjustStockPrint" value="1">
+                    <label class="form-check-label small" for="adjustStockPrint">Mở trang in tem đúng số lượng vừa nhập</label>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
@@ -186,8 +211,16 @@
         $('#adjustStockName').text($b.data('name'));
         $('#adjustStockCurrent').text($b.data('stock'));
         $('#adjustStockDelta').val('');
+        $('#adjustStockPrint').prop('checked', false);
+        $('#adjustStockPrintWrap').addClass('d-none');
         modal.show();
         setTimeout(() => $('#adjustStockDelta').trigger('focus'), 200);
+    });
+
+    $('#adjustStockDelta').on('input', function () {
+        const val = Number($(this).val() || 0);
+        $('#adjustStockPrintWrap').toggleClass('d-none', val <= 0);
+        if (val <= 0) $('#adjustStockPrint').prop('checked', false);
     });
 })();
 </script>

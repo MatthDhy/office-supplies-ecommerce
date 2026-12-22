@@ -4,7 +4,7 @@
 @section('content')
 @php
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
-    $methods = ['cod' => 'COD', 'sepay' => 'SePay', 'payos' => 'PayOS (cũ)'];
+    $methods = ['cod' => 'COD', 'sepay' => 'SePay', 'cash' => 'Tiền mặt', 'payos' => 'PayOS (cũ)'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thất bại'];
     $payClass = ['pending' => 'bg-warning text-dark', 'paid' => 'bg-success', 'failed' => 'bg-danger'];
     $f = fn ($k) => $filters[$k] ?? '';
@@ -46,7 +46,7 @@
     @if (!empty($filters['refund_needed']))
         <input type="hidden" name="refund_needed" value="1">
     @endif
-    <div class="col-md-3"><input type="text" name="q" value="{{ $f('q') }}" class="form-control" placeholder="Mã đơn / tên / SĐT"></div>
+    <div class="col-md-2"><input type="text" name="q" value="{{ $f('q') }}" class="form-control" placeholder="Mã đơn / tên / SĐT"></div>
     <div class="col-md-2">
         <select name="status" class="form-select">
             <option value="">Mọi trạng thái</option>
@@ -55,11 +55,19 @@
             @endforeach
         </select>
     </div>
-    <div class="col-md-2">
+    <div class="col-md-1">
         <select name="payment_status" class="form-select">
-            <option value="">Mọi thanh toán</option>
+            <option value="">Mọi TT</option>
             @foreach ($payLabels as $value => $label)
                 <option value="{{ $value }}" @selected($f('payment_status') === $value)>{{ $label }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select name="channel" class="form-select">
+            <option value="">Mọi kênh</option>
+            @foreach (\App\Models\Order::CHANNELS as $val => $label)
+                <option value="{{ $val }}" @selected($f('channel') === $val)>{{ $label }}</option>
             @endforeach
         </select>
     </div>
@@ -76,10 +84,20 @@
             <tbody>
             @forelse ($orders as $o)
                 <tr>
-                    <td class="fw-semibold">{{ $o->order_code }}</td>
+                    <td class="fw-semibold">
+                        {{ $o->order_code }}
+                        @if ($o->isPos())
+                            <span class="badge bg-warning-subtle text-dark border ms-1 fw-normal">Tại quầy</span>
+                        @endif
+                    </td>
                     <td>
-                        {{ $o->user?->full_name ?? 'Khách' }}
-                        <div class="text-muted small">{{ $o->shipping_phone }}</div>
+                        @if ($o->isPos())
+                            {{ $o->shipping_name }}
+                            <div class="text-muted small">Thu ngân: {{ $o->user?->full_name ?? 'Admin' }}</div>
+                        @else
+                            {{ $o->user?->full_name ?? 'Khách' }}
+                            <div class="text-muted small">{{ $o->shipping_phone }}</div>
+                        @endif
                     </td>
                     <td>{{ $money($o->total_amount) }}</td>
                     <td>

@@ -6,6 +6,7 @@ use App\Mail\OrderStatusMail;
 use App\Models\Order;
 use App\Models\OrderCoupon;
 use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use DomainException;
@@ -25,7 +26,8 @@ class OrderService
     public const FREE_SHIP_THRESHOLD   = 300000;
     public const ONLINE_EXPIRE_MINUTES = 15;
 
-    private const METHODS = ['cod', 'sepay'];
+    private const METHODS     = ['cod', 'sepay'];
+    private const POS_METHODS = ['cash', 'sepay'];
 
     public function __construct(private CartService $cart, private CouponService $coupons) {}
 
@@ -65,6 +67,88 @@ class OrderService
             $this->cart->clear();
 
             return $order->load('items');
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Tạo đơn bán tại quầy (POS) từ danh sách [product_id => quantity].
+     * Không dùng session('cart'); tính tiền 100% ở backend; khóa dòng chung chuẩn với đặt hàng online.
+     *
+     * @param  array<int|string, int|string>  $items
+     * @param  array{customer_name?: ?string, customer_phone?: ?string, note?: ?string}  $meta
+     */
+    public function createPosOrder(User $cashier, array $items, string $method, array $meta = []): Order
+    {
+        if (!$cashier->isAdmin() || !$cashier->isActive()) {
+            throw new DomainException('Tài khoản thu ngân không hợp lệ hoặc đã bị khóa.');
+        }
+
+        if (!in_array($method, self::POS_METHODS, true)) {
+            throw new DomainException('Phương thức thanh toán tại quầy không hợp lệ.');
+        }
+
+        $qtyByProductId = [];
+        foreach ($items as $productId => $qty) {
+            $id = (int) $productId;
+            $q  = (int) $qty;
+            if ($id < 1 || $q < 1) {
+                continue;
+            }
+            $qtyByProductId[$id] = ($qtyByProductId[$id] ?? 0) + $q;
+        }
+
+        if (empty($qtyByProductId)) {
+            throw new DomainException('Đơn tại quầy chưa có sản phẩm nào.');
+        }
+
+        $lock = Cache::lock("pos:checkout:{$cashier->id}", 20);
+        if (!$lock->get()) {
+            throw new DomainException('Đơn hàng tại quầy đang được xử lý, vui lòng đợi giây lát.');
+        }
+
+        try {
+            $order = DB::transaction(function () use ($cashier, $qtyByProductId, $method, $meta) {
+                [$lines, $subtotal] = $this->lockAndPriceLines($qtyByProductId);
+
+                $isCash        = $method === 'cash';
+                $expireMinutes = max(1, (int) config('services.pos.qr_expire_minutes', 10));
+                $customerName  = trim((string) ($meta['customer_name'] ?? '')) ?: 'Khách lẻ';
+                $customerPhone = trim((string) ($meta['customer_phone'] ?? '')) ?: (string) config('shop.phone', '0900 000 000');
+                $note          = isset($meta['note']) && trim((string) $meta['note']) !== '' ? trim((string) $meta['note']) : null;
+
+                $order = $this->persistOrderAndDeductStock([
+                    'user_id'          => $cashier->id,
+                    'channel'          => Order::CHANNEL_POS,
+                    'subtotal'         => $subtotal,
+                    'discount_amount'  => 0,
+                    'shipping_fee'     => 0,
+                    'total_amount'     => $subtotal,
+                    'payment_method'   => $method,
+                    'payment_status'   => $isCash ? 'paid' : 'pending',
+                    'status'           => $isCash ? Order::COMPLETED : Order::PENDING,
+                    'shipping_name'    => mb_substr($customerName, 0, 100),
+                    'shipping_phone'   => mb_substr($customerPhone, 0, 20),
+                    'shipping_address' => 'Mua trực tiếp tại cửa hàng',
+                    'note'             => $note,
+                    'expires_at'       => $isCash ? null : now()->addMinutes($expireMinutes),
+                ], $lines);
+
+                if ($isCash) {
+                    Payment::create([
+                        'order_id'       => $order->id,
+                        'payment_method' => 'cash',
+                        'amount'         => $subtotal,
+                        'status'         => 'paid',
+                        'paid_at'        => now(),
+                    ]);
+                }
+
+                return $order;
+            }, 3);
+
+            return $order->load('items', 'payments');
         } finally {
             $lock->release();
         }
@@ -151,7 +235,7 @@ class OrderService
             ->where('expires_at', '<', now())
             ->eachById(function (Order $order) use (&$count) {
                 try {
-                    $this->cancel($order, true, 'Đơn hàng quá hạn thanh toán');
+                    $this->cancel($order, true, 'Đơn hàng quá hạn thanh toán', !$order->isPos());
                     $count++;
                 } catch (DomainException) {
                     // vừa được thanh toán / đổi trạng thái -> bỏ qua
@@ -182,36 +266,7 @@ class OrderService
             throw new DomainException('Giỏ hàng đang trống.');
         }
 
-        // Khóa các sản phẩm theo thứ tự id tăng dần -> tránh deadlock giữa các đơn đồng thời
-        $ids = array_map('intval', array_keys($cart));
-        sort($ids);
-        $products = Product::available()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-
-        $lines = [];
-        $subtotal = 0;
-
-        foreach ($cart as $id => $qty) {
-            $qty = (int) $qty;
-            $product = $products->get((int) $id);
-
-            if (!$product) {
-                throw new DomainException('Có sản phẩm trong giỏ đã ngừng bán hoặc thuộc danh mục đang ẩn, vui lòng kiểm tra lại giỏ hàng.');
-            }
-            if ($qty < 1) {
-                continue;
-            }
-            if ($product->stock < $qty) {
-                throw new DomainException("Sản phẩm \"{$product->name}\" chỉ còn {$product->stock} trong kho.");
-            }
-
-            $unit = $product->final_price;              // GIÁ LẤY TỪ DB, không từ client
-            $lines[] = ['product' => $product, 'qty' => $qty, 'unit' => $unit, 'line' => $unit * $qty];
-            $subtotal += $unit * $qty;
-        }
-
-        if (!$lines) {
-            throw new DomainException('Giỏ hàng đang trống.');
-        }
+        [$lines, $subtotal] = $this->lockAndPriceLines($cart);
 
         // Coupon: validate lại + khóa dòng ngay trong transaction
         $coupon = null;
@@ -226,13 +281,9 @@ class OrderService
         $shipping = $this->shippingFee($subtotal - $discount);
         $total = $subtotal - $discount + $shipping;
 
-        do {
-            $orderCode = Order::generateCode();
-        } while (Order::where('order_code', $orderCode)->exists());
-
-        $order = Order::create([
+        $order = $this->persistOrderAndDeductStock([
             'user_id'          => $user->id,
-            'order_code'       => $orderCode,
+            'channel'          => Order::CHANNEL_ONLINE,
             'subtotal'         => $subtotal,
             'discount_amount'  => $discount,
             'shipping_fee'     => $shipping,
@@ -245,7 +296,75 @@ class OrderService
             'shipping_address' => trim($data['shipping_address']),
             'note'             => isset($data['note']) ? trim($data['note']) : null,
             'expires_at'       => $method === 'sepay' ? now()->addMinutes(self::ONLINE_EXPIRE_MINUTES) : null,
-        ]);
+        ], $lines);
+
+        if ($coupon) {
+            OrderCoupon::create([
+                'order_id'        => $order->id,
+                'coupon_id'       => $coupon->id,
+                'coupon_code'     => $coupon->code,
+                'discount_amount' => $discount,
+            ]);
+            $this->coupons->consume($coupon);
+        }
+
+        return $order;
+    }
+
+    /**
+     * Khóa sản phẩm theo ID tăng dần chống deadlock, kiểm tra tồn kho và tính giá từ DB.
+     *
+     * @param  array<int|string, int|string>  $qtyByProductId
+     * @return array{0: array<int, array{product: Product, qty: int, unit: int, line: int}>, 1: int}
+     */
+    private function lockAndPriceLines(array $qtyByProductId): array
+    {
+        $ids = array_values(array_unique(array_map('intval', array_keys($qtyByProductId))));
+        sort($ids);
+        $products = Product::available()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        $lines = [];
+        $subtotal = 0;
+
+        foreach ($qtyByProductId as $id => $qty) {
+            $qty = (int) $qty;
+            $product = $products->get((int) $id);
+
+            if (!$product) {
+                throw new DomainException('Có sản phẩm đã ngừng bán hoặc thuộc danh mục đang ẩn, vui lòng kiểm tra lại.');
+            }
+            if ($qty < 1) {
+                continue;
+            }
+            if ($product->stock < $qty) {
+                throw new DomainException("Sản phẩm \"{$product->name}\" chỉ còn {$product->stock} trong kho.");
+            }
+
+            $unit = $product->final_price;              // GIÁ LẤY TỪ DB, không từ client
+            $lines[] = ['product' => $product, 'qty' => $qty, 'unit' => $unit, 'line' => $unit * $qty];
+            $subtotal += $unit * $qty;
+        }
+
+        if (!$lines) {
+            throw new DomainException('Danh sách sản phẩm đang trống.');
+        }
+
+        return [$lines, $subtotal];
+    }
+
+    /**
+     * Tạo Order + snapshot OrderItems + trừ kho có điều kiện (chống âm kho).
+     *
+     * @param  array<string, mixed>  $orderAttrs
+     * @param  array<int, array{product: Product, qty: int, unit: int, line: int}>  $lines
+     */
+    private function persistOrderAndDeductStock(array $orderAttrs, array $lines): Order
+    {
+        do {
+            $orderCode = Order::generateCode();
+        } while (Order::where('order_code', $orderCode)->exists());
+
+        $order = Order::create(array_merge($orderAttrs, ['order_code' => $orderCode]));
 
         foreach ($lines as $l) {
             OrderItem::create([
@@ -265,16 +384,6 @@ class OrderService
             if ($affected === 0) {
                 throw new DomainException("Sản phẩm \"{$l['product']->name}\" vừa hết hàng.");
             }
-        }
-
-        if ($coupon) {
-            OrderCoupon::create([
-                'order_id'        => $order->id,
-                'coupon_id'       => $coupon->id,
-                'coupon_code'     => $coupon->code,
-                'discount_amount' => $discount,
-            ]);
-            $this->coupons->consume($coupon);
         }
 
         return $order;

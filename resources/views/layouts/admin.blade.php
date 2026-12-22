@@ -50,6 +50,7 @@
             $menuGroups = [
                 'Vận hành' => [
                     ['admin.dashboard',            'bi-grid-1x2',          'Dashboard',      0],
+                    ['admin.pos.index',            'bi-shop-window',       'Bán tại quầy',   0],
                     ['admin.orders.index',         'bi-receipt-cutoff',    'Đơn hàng',       $adminRefundNeededCount ?? 0],
                     ['admin.payment-events.index', 'bi-bank',              'Đối soát SePay', $adminPaymentAnomalyCount ?? 0],
                 ],

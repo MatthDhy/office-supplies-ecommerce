@@ -35,4 +35,9 @@ return [
         'qr_template'     => env('SEPAY_QR_TEMPLATE', 'compact'),
     ],
 
+    'pos' => [
+        'scanner_token'     => env('POS_SCANNER_TOKEN'),
+        'qr_expire_minutes' => (int) env('POS_QR_EXPIRE_MINUTES', 10),
+    ],
+
 ];

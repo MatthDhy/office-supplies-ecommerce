@@ -33,7 +33,7 @@ class Product extends Model
     ];
 
     protected $fillable = [
-        'category_id', 'name', 'slug', 'description', 'brand',
+        'category_id', 'name', 'slug', 'barcode', 'description', 'brand',
         'price', 'sale_price', 'stock', 'image', 'image_blend', 'image_bg_tone',
         'is_featured', 'status',
     ];

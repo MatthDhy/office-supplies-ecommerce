@@ -18,19 +18,22 @@ class ProductRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $slug  = is_string($this->slug) ? trim($this->slug) : '';
-        $brand = is_string($this->brand) ? trim($this->brand) : '';
-        $tone  = is_string($this->image_bg_tone) ? trim($this->image_bg_tone) : '';
+        $slug    = is_string($this->slug) ? trim($this->slug) : '';
+        $barcode = is_string($this->barcode) ? trim($this->barcode) : '';
+        $brand   = is_string($this->brand) ? trim($this->brand) : '';
+        $tone    = is_string($this->image_bg_tone) ? trim($this->image_bg_tone) : '';
 
         $this->merge([
             'name'          => is_string($this->name) ? trim($this->name) : $this->name,
             'slug'          => $slug !== '' ? Str::slug($slug) : null,
+            'barcode'       => $barcode !== '' ? $barcode : null,
             'brand'         => $brand !== '' ? $brand : null,
             'image_bg_tone' => $tone !== '' ? $tone : null,
             'is_featured'   => $this->boolean('is_featured'),
             'remove_image'  => $this->boolean('remove_image'),
             'image_blend'   => $this->boolean('image_blend'),
             'auto_blend'    => $this->boolean('auto_blend'),
+            'auto_barcode'  => $this->boolean('auto_barcode'),
         ]);
     }
 
@@ -42,6 +45,8 @@ class ProductRequest extends FormRequest
             'category_id'    => ['required', 'integer', Rule::exists('categories', 'id')],
             'name'           => ['required', 'string', 'max:200'],
             'slug'           => ['nullable', 'string', 'max:220', Rule::unique('products', 'slug')->ignore($id)],
+            'barcode'        => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('products', 'barcode')->ignore($id)],
+            'auto_barcode'   => ['boolean'],
             'description'    => ['nullable', 'string', 'max:10000'],
             'brand'          => ['nullable', 'string', 'max:100'],
             'price'          => ['required', 'integer', 'min:1', 'max:100000000'],
@@ -61,7 +66,7 @@ class ProductRequest extends FormRequest
     /** Dữ liệu cột DB (đã bỏ trường phụ trợ upload/kiểm tra đồng thời). */
     public function payload(): array
     {
-        $data    = Arr::except($this->validated(), ['image', 'remove_image', 'original_stock', 'auto_blend']);
+        $data    = Arr::except($this->validated(), ['image', 'remove_image', 'original_stock', 'auto_blend', 'auto_barcode']);
         $current = $this->route('product');
 
         $data['slug'] = $data['slug'] ?? $current?->slug ?? SlugGenerator::unique('products', $data['name'], null, 220);
@@ -77,6 +82,9 @@ class ProductRequest extends FormRequest
             'name.required'        => 'Vui lòng nhập tên sản phẩm.',
             'name.max'             => 'Tên sản phẩm tối đa 200 ký tự.',
             'slug.unique'          => 'Slug này đã được dùng (kể cả sản phẩm đã xóa).',
+            'barcode.max'          => 'Mã vạch tối đa 50 ký tự.',
+            'barcode.regex'        => 'Mã vạch chỉ gồm chữ cái không dấu, số và ký tự . _ -.',
+            'barcode.unique'       => 'Mã vạch này đã được gán cho sản phẩm khác (kể cả sản phẩm đã xóa).',
             'price.required'       => 'Vui lòng nhập giá.',
             'price.integer'        => 'Giá phải là số nguyên (VNĐ).',
             'price.min'            => 'Giá phải lớn hơn 0.',

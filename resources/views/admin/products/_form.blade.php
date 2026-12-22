@@ -29,17 +29,60 @@
             @error('category_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
 
-        <div class="col-md-6">
+        <div class="col-md-4">
             <label class="form-label">Slug</label>
             <input type="text" name="slug" id="prod-slug" maxlength="220" value="{{ old('slug', $p?->slug) }}" class="form-control @error('slug') is-invalid @enderror">
             <div class="form-text">Để trống sẽ tự sinh theo tên (hoặc giữ slug cũ khi sửa).</div>
             @error('slug') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
             <label class="form-label">Hãng</label>
             <input type="text" name="brand" maxlength="100" value="{{ old('brand', $p?->brand) }}" class="form-control @error('brand') is-invalid @enderror">
             @error('brand') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
+        <div class="col-md-4">
+            <label class="form-label" for="prod-barcode">Mã vạch (Barcode)</label>
+            <input type="text" name="barcode" id="prod-barcode" maxlength="50" value="{{ old('barcode', $p?->barcode) }}"
+                   class="form-control font-monospace @error('barcode') is-invalid @enderror"
+                   placeholder="Quét mã hãng hoặc để trống">
+            @error('barcode') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            <div class="form-check mt-1">
+                <input class="form-check-input" type="checkbox" name="auto_barcode" id="auto_barcode" value="1"
+                       @checked(old('auto_barcode', !$p || !$p->barcode))>
+                <label class="form-check-label small text-muted" for="auto_barcode">Tự sinh mã nội bộ (GS1 200…) nếu để trống</label>
+            </div>
+        </div>
+
+        @if ($p)
+            <div class="col-12">
+                <div class="border rounded-3 p-2 px-3 bg-light d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <div class="small fw-semibold"><i class="bi bi-upc-scan me-1"></i>Xem trước tem mã vạch:</div>
+                        <div id="barcode-preview-wrap" class="bg-white border rounded px-2 py-1" style="min-width:160px;max-width:240px;">
+                            @if ($p->barcode)
+                                {!! \App\Support\BarcodeGenerator::toSvg($p->barcode, 38, true) !!}
+                            @else
+                                <span class="text-muted small">Chưa có mã vạch</span>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        @if (!$p->barcode)
+                            <button type="button" id="btn-gen-barcode"
+                                    data-url="{{ route('admin.products.barcode.generate', $p) }}"
+                                    class="btn btn-sm btn-outline-dark">
+                                <i class="bi bi-magic me-1"></i>Sinh mã ngay
+                            </button>
+                        @endif
+                        <a id="btn-print-single-barcode"
+                           href="{{ route('admin.products.barcodes', ['ids' => $p->id, 'qty' => max(1, (int) $p->stock)]) }}"
+                           class="btn btn-sm btn-adm-gold {{ $p->barcode ? '' : 'd-none' }}" target="_blank">
+                            <i class="bi bi-printer me-1"></i>In tem mã vạch
+                        </a>
+                    </div>
+                </div>
+            </div>
+        @endif
 
         <div class="col-12">
             <label class="form-label">Mô tả</label>
@@ -138,8 +181,13 @@
         </div>
     </div>
 
-    <div class="mt-4">
+    <div class="mt-4 d-flex flex-wrap gap-2">
         <button class="btn btn-dark">Lưu sản phẩm</button>
+        @unless ($p)
+            <button type="submit" name="save_and_print" value="1" class="btn btn-adm-gold">
+                <i class="bi bi-upc-scan me-1"></i>Lưu &amp; In tem ngay
+            </button>
+        @endunless
         <a href="{{ route('admin.products.index') }}" class="btn btn-outline-secondary">Hủy</a>
     </div>
 </form>
@@ -242,6 +290,20 @@
         }
         resetPreview();
         if (this.checked) $label.text('Ảnh sẽ bị xóa khi lưu');
+    });
+
+    // Sinh mã vạch nội bộ ngay trên form sửa
+    $('#btn-gen-barcode').on('click', function () {
+        const $btn = $(this).prop('disabled', true);
+        ajaxCall('POST', $btn.data('url'), {})
+            .done(res => {
+                $('#prod-barcode').val(res.data.barcode);
+                $('#barcode-preview-wrap').html(res.data.svg);
+                $('#btn-print-single-barcode').attr('href', res.data.print_url).removeClass('d-none');
+                $btn.addClass('d-none');
+                toast(res.message);
+            })
+            .always(() => $btn.prop('disabled', false));
     });
 
     // Kéo-thả & dán clipboard Ctrl+V
