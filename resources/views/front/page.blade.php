@@ -3,8 +3,8 @@
 @section('title', $page['title'])
 
 @push('styles')
-<link href="{{ asset('assets/css/pages/catalog.css') }}" rel="stylesheet">
-<link href="{{ asset('assets/css/pages/orders.css') }}" rel="stylesheet">
+<link href="{{ asset('assets/css/pages/catalog.css') }}?v={{ filemtime(public_path('assets/css/pages/catalog.css')) }}" rel="stylesheet">
+<link href="{{ asset('assets/css/pages/orders.css') }}?v={{ filemtime(public_path('assets/css/pages/orders.css')) }}" rel="stylesheet">
 @endpush
 
 @section('content')
