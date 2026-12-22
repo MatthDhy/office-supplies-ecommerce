@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FeedbackController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\PaymentEventController;
+use App\Http\Controllers\Admin\PosController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\UserController;
@@ -20,10 +21,24 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');   // [C]
 
+Route::controller(PosController::class)->prefix('pos')->name('pos.')->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/lookup', 'lookup')->name('lookup');
+    Route::get('/scan/pull', 'pullScans')->name('scan.pull');
+    Route::post('/scan/clear', 'clearScans')->name('scan.clear');
+    Route::post('/scan/simulate', 'simulateScan')->name('scan.simulate');
+    Route::post('/orders', 'store')->middleware('throttle:30,1')->name('orders.store');
+    Route::get('/orders/{order}/status', 'status')->name('orders.status');
+    Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
+});
+
 Route::patch('categories/{category}/toggle-status', [CategoryController::class, 'toggleStatus'])
     ->name('categories.toggle-status');
 Route::resource('categories', CategoryController::class)->except('show');   // [C]
 
+Route::get('products/barcodes', [ProductController::class, 'barcodes'])->name('products.barcodes');
+Route::post('products/barcodes/generate-missing', [ProductController::class, 'generateMissingBarcodes'])->name('products.barcodes.generate-missing');
+Route::post('products/{product}/barcode', [ProductController::class, 'generateBarcode'])->name('products.barcode.generate');
 Route::patch('products/{product}/toggle-status', [ProductController::class, 'toggleStatus'])->name('products.toggle-status');
 Route::patch('products/{product}/toggle-featured', [ProductController::class, 'toggleFeatured'])->name('products.toggle-featured');
 Route::patch('products/{product}/adjust-stock', [ProductController::class, 'adjustStock'])->name('products.adjust-stock');

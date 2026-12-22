@@ -17,6 +17,14 @@ class Order extends Model
     public const COMPLETED = 'completed';
     public const CANCELLED = 'cancelled';
 
+    public const CHANNEL_ONLINE = 'online';
+    public const CHANNEL_POS = 'pos';
+
+    public const CHANNELS = [
+        self::CHANNEL_ONLINE => 'Online',
+        self::CHANNEL_POS    => 'Tại quầy',
+    ];
+
     public const LABELS = [
         'pending' => 'Chờ xác nhận', 'confirmed' => 'Đã xác nhận', 'processing' => 'Đang chuẩn bị',
         'shipping' => 'Đang giao', 'completed' => 'Hoàn thành', 'cancelled' => 'Đã hủy',
@@ -33,7 +41,7 @@ class Order extends Model
     ];
 
     protected $fillable = [
-        'user_id', 'order_code', 'subtotal', 'discount_amount', 'shipping_fee', 'total_amount',
+        'user_id', 'order_code', 'channel', 'subtotal', 'discount_amount', 'shipping_fee', 'total_amount',
         'payment_method', 'payment_status', 'status',
         'shipping_name', 'shipping_phone', 'shipping_address', 'note', 'expires_at', 'cancelled_at',
     ];
@@ -52,6 +60,16 @@ class Order extends Model
     public function canChangeTo(string $status): bool
     {
         return in_array($status, self::TRANSITIONS[$this->status] ?? [], true);
+    }
+
+    public function isPos(): bool
+    {
+        return $this->channel === self::CHANNEL_POS;
+    }
+
+    public function getChannelLabelAttribute(): string
+    {
+        return self::CHANNELS[$this->channel] ?? $this->channel;
     }
 
     public function getStatusLabelAttribute(): string { return self::LABELS[$this->status] ?? $this->status; }

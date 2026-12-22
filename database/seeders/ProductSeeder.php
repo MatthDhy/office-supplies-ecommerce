@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\ProductImageService;
+use App\Support\BarcodeGenerator;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -104,13 +105,19 @@ class ProductSeeder extends Seeder
                 $asset = $storedAssets[$assetKey] ?? null;
 
                 if ($existing) {
+                    $updates = [];
                     // Bảo toàn ảnh tùy chỉnh nếu admin đã upload ảnh mới không phải seed_*
                     $hasCustomImage = $existing->image && !str_starts_with($existing->image, 'products/seed_');
                     if (!$hasCustomImage && $asset) {
-                        $existing->update([
-                            'image'       => $asset['path'],
-                            'image_blend' => $asset['suggest_blend'],
-                        ]);
+                        $updates['image']       = $asset['path'];
+                        $updates['image_blend'] = $asset['suggest_blend'];
+                    }
+                    // Gán mã vạch nội bộ idempotent nếu sản phẩm chưa có mã
+                    if ($existing->barcode === null) {
+                        $updates['barcode'] = BarcodeGenerator::uniqueInternal($existing->id, $existing->id);
+                    }
+                    if (!empty($updates)) {
+                        $existing->update($updates);
                     }
                     continue;
                 }
@@ -129,6 +136,9 @@ class ProductSeeder extends Seeder
                     'image_bg_tone' => null,
                     'is_featured'   => $featured,
                     'status'        => $status,
+                ]);
+                $product->update([
+                    'barcode' => BarcodeGenerator::uniqueInternal($product->id, $product->id),
                 ]);
 
                 if ($softDeleted) {

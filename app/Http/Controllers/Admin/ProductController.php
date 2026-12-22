@@ -8,6 +8,7 @@ use App\Http\Traits\ApiResponse;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\ProductImageService;
+use App\Support\BarcodeGenerator;
 use App\Support\SlugGenerator;
 use DomainException;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class ProductController extends Controller
 
         $products = $baseQuery
             ->with('category:id,name,slug')
-            ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('brand', 'like', $like)))
+            ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('brand', 'like', $like)->orWhere('barcode', 'like', $like)))
             ->when($filters['status'] !== '', fn ($q) => $q->where('status', $filters['status']))
             ->when($filters['category'], fn ($q, $c) => $q->where('category_id', $c))
             ->when($filters['stock_state'] === 'in', fn ($q) => $q->where('stock', '>', 10))
@@ -54,11 +55,12 @@ class ProductController extends Controller
             ->withQueryString();
 
         return view('admin.products.index', [
-            'products'      => $products,
-            'filters'       => $filters,
-            'categories'    => Category::orderBy('name')->get(['id', 'name', 'slug']),
-            'trashedCount'  => Product::onlyTrashed()->count(),
-            'lowStockCount' => Product::where('stock', '<=', 10)->count(),
+            'products'            => $products,
+            'filters'             => $filters,
+            'categories'          => Category::orderBy('name')->get(['id', 'name', 'slug']),
+            'trashedCount'        => Product::onlyTrashed()->count(),
+            'lowStockCount'       => Product::where('stock', '<=', 10)->count(),
+            'missingBarcodeCount' => Product::whereNull('barcode')->count(),
         ]);
     }
 
@@ -88,7 +90,20 @@ class ProductController extends Controller
             }
         }
 
-        Product::create($data);
+        $product = Product::create($data);
+
+        if ($product->barcode === null && $request->boolean('auto_barcode')) {
+            $product->update([
+                'barcode' => BarcodeGenerator::uniqueInternal($product->id, $product->id),
+            ]);
+        }
+
+        if ($request->boolean('save_and_print') && $product->barcode) {
+            return redirect()->route('admin.products.barcodes', [
+                'ids' => $product->id,
+                'qty' => max(1, (int) $product->stock),
+            ])->with('success', "Đã thêm sản phẩm và sinh mã vạch {$product->barcode}. Sẵn sàng in tem!");
+        }
 
         return redirect()->route('admin.products.index')->with('success', 'Đã thêm sản phẩm.');
     }
@@ -107,6 +122,7 @@ class ProductController extends Controller
     {
         $data          = $request->payload();
         $originalStock = $request->validated('original_stock');
+        $autoBarcode   = $request->boolean('auto_barcode');
         $newImagePath  = null;
 
         if ($request->hasFile('image')) {
@@ -127,7 +143,7 @@ class ProductController extends Controller
         }
 
         try {
-            $oldImage = DB::transaction(function () use ($product, $data, $originalStock) {
+            $oldImage = DB::transaction(function () use ($product, $data, $originalStock, $autoBarcode) {
                 $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
                 $oldImg = $locked->image;
 
@@ -143,6 +159,10 @@ class ProductController extends Controller
                             "Tồn kho vừa thay đổi từ {$orig} thành {$locked->stock} trong lúc bạn sửa (do có đơn đặt/hủy). Vui lòng kiểm tra lại hoặc dùng nút Nhập/Xuất kho."
                         );
                     }
+                }
+
+                if ($data['barcode'] === null && $autoBarcode) {
+                    $data['barcode'] = BarcodeGenerator::uniqueInternal($locked->id, $locked->id);
                 }
 
                 $locked->update($data);
@@ -208,6 +228,13 @@ class ProductController extends Controller
         }
 
         $action = $delta > 0 ? "Nhập thêm +{$delta}" : 'Xuất giảm ' . abs($delta);
+        if ($delta > 0 && $request->boolean('print_labels') && $product->barcode) {
+            return redirect()->route('admin.products.barcodes', [
+                'ids' => $product->id,
+                'qty' => $delta,
+            ])->with('success', "{$action} cho \"{$product->name}\". Tồn kho mới: {$newStock}.");
+        }
+
         return back()->with('success', "{$action} cho \"{$product->name}\". Tồn kho mới: {$newStock}.");
     }
 
@@ -218,6 +245,7 @@ class ProductController extends Controller
         $copy = $product->replicate();
         $copy->name = mb_substr($copyName, 0, 200);
         $copy->slug = SlugGenerator::unique('products', $copy->name, null, 220);
+        $copy->barcode = null;
         $copy->status = 'inactive';
         $copy->is_featured = false;
         $copy->save();
@@ -234,6 +262,113 @@ class ProductController extends Controller
 
         return redirect()->route('admin.products.index', ['trashed' => 1])
             ->with('success', "Đã khôi phục sản phẩm \"{$product->name}\".");
+    }
+
+    /** POST /admin/products/{product}/barcode — sinh mã vạch nội bộ EAN-13 cho 1 sản phẩm */
+    public function generateBarcode(Request $request, Product $product)
+    {
+        if (!$product->barcode) {
+            $product->update([
+                'barcode' => BarcodeGenerator::uniqueInternal($product->id, $product->id),
+            ]);
+        }
+
+        if ($request->expectsJson()) {
+            return $this->success([
+                'barcode'   => $product->barcode,
+                'svg'       => BarcodeGenerator::toSvg($product->barcode, 40),
+                'print_url' => route('admin.products.barcodes', [
+                    'ids' => $product->id,
+                    'qty' => max(1, (int) $product->stock),
+                ]),
+            ], "Đã sinh mã vạch {$product->barcode}.");
+        }
+
+        return back()->with('success', "Đã sinh mã vạch {$product->barcode} cho \"{$product->name}\".");
+    }
+
+    /** POST /admin/products/barcodes/generate-missing — sinh mã hàng loạt cho SP chưa có mã */
+    public function generateMissingBarcodes()
+    {
+        $products = Product::whereNull('barcode')->orderBy('id')->get(['id', 'barcode']);
+        $count    = 0;
+
+        foreach ($products as $p) {
+            $p->update([
+                'barcode' => BarcodeGenerator::uniqueInternal($p->id, $p->id),
+            ]);
+            $count++;
+        }
+
+        $msg = $count > 0
+            ? "Đã sinh mã vạch nội bộ cho {$count} sản phẩm."
+            : 'Tất cả sản phẩm hiện đều đã có mã vạch.';
+
+        return back()->with('success', $msg);
+    }
+
+    /** GET /admin/products/barcodes — chọn sản phẩm & in tem mã vạch (A4 Tomy / cuộn nhiệt 70×22mm) */
+    public function barcodes(Request $request)
+    {
+        $layout = in_array($request->query('layout'), ['a4-24', 'a4-40', 'thermal-70x22'], true)
+            ? $request->query('layout')
+            : 'a4-24';
+
+        $showShop  = $request->has('configured') ? $request->boolean('show_shop') : true;
+        $showPrice = $request->has('configured') ? $request->boolean('show_price') : true;
+        $defaultQty = max(1, min(200, (int) $request->query('qty', 1)));
+
+        $rawIds = $request->query('ids', []);
+        if (is_string($rawIds)) {
+            $rawIds = array_filter(explode(',', $rawIds), 'ctype_digit');
+        }
+        $selectedIds = array_values(array_unique(array_map('intval', is_array($rawIds) ? $rawIds : [])));
+
+        $qtysInput = $request->query('qtys', []);
+        $qtysMap   = [];
+        if (is_array($qtysInput)) {
+            foreach ($qtysInput as $pid => $q) {
+                if (ctype_digit((string) $pid) && is_numeric($q)) {
+                    $qtysMap[(int) $pid] = max(1, min(200, (int) $q));
+                }
+            }
+        }
+
+        $allProducts = Product::with('category:id,name')
+            ->orderBy('name')
+            ->get(['id', 'category_id', 'name', 'brand', 'barcode', 'price', 'sale_price', 'stock', 'status']);
+
+        $selectedLookup = array_flip($selectedIds);
+        $labelEntries   = [];
+        $svgCache       = [];
+
+        foreach ($allProducts as $p) {
+            if (!$p->barcode || !isset($selectedLookup[$p->id])) {
+                continue;
+            }
+            $count = $qtysMap[$p->id] ?? $defaultQty;
+            $svgCache[$p->id] = BarcodeGenerator::toSvg($p->barcode, $layout === 'thermal-70x22' ? 34 : 42, true);
+            for ($i = 0; $i < $count; $i++) {
+                $labelEntries[] = [
+                    'product' => $p,
+                    'svg'     => $svgCache[$p->id],
+                ];
+            }
+        }
+
+        return view('admin.products.barcodes', [
+            'products'            => $allProducts,
+            'categories'          => Category::orderBy('name')->get(['id', 'name']),
+            'selectedIds'         => $selectedIds,
+            'qtysMap'             => $qtysMap,
+            'defaultQty'          => $defaultQty,
+            'layout'              => $layout,
+            'showShop'            => $showShop,
+            'showPrice'           => $showPrice,
+            'labelEntries'        => $labelEntries,
+            'missingBarcodeCount' => $allProducts->whereNull('barcode')->count(),
+            'shopName'            => (string) config('shop.brand_short', 'PAPER CLUB'),
+        ]);
     }
 
     /** DELETE /admin/products/{product} — soft delete, giữ ảnh vì đơn cũ vẫn hiển thị sản phẩm */

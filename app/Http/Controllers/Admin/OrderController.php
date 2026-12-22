@@ -25,13 +25,14 @@ class OrderController extends Controller
 
     public function __construct(private OrderService $orders) {}
 
-    /** GET /admin/orders?q=&status=&payment_status=&from=&to=&refund_needed= */
+    /** GET /admin/orders?q=&status=&payment_status=&channel=&from=&to=&refund_needed= */
     public function index(Request $request)
     {
         $f = $request->validate([
             'q'              => ['nullable', 'string', 'max:100'],
             'status'         => ['nullable', Rule::in(array_keys(Order::LABELS))],
             'payment_status' => ['nullable', Rule::in(['pending', 'paid', 'failed'])],
+            'channel'        => ['nullable', Rule::in(array_keys(Order::CHANNELS))],
             'from'           => ['nullable', 'date'],
             'to'             => ['nullable', 'date'],
             'refund_needed'  => ['nullable', 'boolean'],
@@ -70,6 +71,7 @@ class OrderController extends Controller
             'q'              => ['nullable', 'string', 'max:100'],
             'status'         => ['nullable', Rule::in(array_keys(Order::LABELS))],
             'payment_status' => ['nullable', Rule::in(['pending', 'paid', 'failed'])],
+            'channel'        => ['nullable', Rule::in(array_keys(Order::CHANNELS))],
             'from'           => ['nullable', 'date'],
             'to'             => ['nullable', 'date'],
             'refund_needed'  => ['nullable', 'boolean'],
@@ -81,11 +83,12 @@ class OrderController extends Controller
         return response()->streamDownload(function () use ($orders): void {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM để Excel hiển thị đúng tiếng Việt
-            fputcsv($out, ['Mã đơn', 'Khách hàng', 'Email', 'SĐT nhận', 'Địa chỉ', 'Phương thức', 'TT thanh toán', 'Trạng thái', 'Tạm tính', 'Giảm giá', 'Phí ship', 'Tổng cộng', 'Ngày đặt']);
+            fputcsv($out, ['Mã đơn', 'Kênh bán', 'Khách hàng', 'Email', 'SĐT nhận', 'Địa chỉ', 'Phương thức', 'TT thanh toán', 'Trạng thái', 'Tạm tính', 'Giảm giá', 'Phí ship', 'Tổng cộng', 'Ngày đặt']);
 
             foreach ($orders as $o) {
                 fputcsv($out, [
                     $o->order_code,
+                    $o->channel_label,
                     $o->shipping_name,
                     $o->user?->email ?? '',
                     $o->shipping_phone,
@@ -120,12 +123,17 @@ class OrderController extends Controller
         return view('admin.orders.show', compact('order', 'nextStatuses', 'advanceStatuses', 'canCancel'));
     }
 
-    /** GET /admin/orders/{order}/print — trang in phiếu giao hàng / hóa đơn từ snapshot */
-    public function print(Order $order)
+    /** GET /admin/orders/{order}/print?format=a4|receipt — in phiếu giao hàng A4 hoặc hóa đơn nhiệt K80 */
+    public function print(Request $request, Order $order)
     {
         $order->load('user', 'items', 'coupon');
 
-        return view('admin.orders.print', compact('order'));
+        $format = $request->query('format');
+        if (!in_array($format, ['a4', 'receipt'], true)) {
+            $format = $order->isPos() ? 'receipt' : 'a4';
+        }
+
+        return view('admin.orders.print', compact('order', 'format'));
     }
 
     /** PATCH /admin/orders/{order}/status — body: status, cancel_reason?. Trả redirect back hoặc JSON */
@@ -165,6 +173,7 @@ class OrderController extends Controller
                 ->orWhere('shipping_phone', 'like', $like)))
             ->when($f['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($f['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
+            ->when($f['channel'] ?? null, fn ($q, $v) => $q->where('channel', $v))
             ->when($f['from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
             ->when($f['to'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
             ->when(!empty($f['refund_needed']), fn ($q) => $q->where('status', Order::CANCELLED)->where('payment_status', 'paid'));

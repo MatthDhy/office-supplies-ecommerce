@@ -4,15 +4,23 @@
 @section('content')
 @php
     $money = fn ($n) => number_format((int) $n, 0, ',', '.') . '₫';
-    $methods = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'sepay' => 'Chuyển khoản VietQR (SePay)', 'payos' => 'Chuyển khoản online (PayOS cũ)'];
+    $methods = ['cod' => 'Thanh toán khi nhận hàng (COD)', 'sepay' => 'Chuyển khoản VietQR (SePay)', 'cash' => 'Tiền mặt (Tại quầy)', 'payos' => 'Chuyển khoản online (PayOS cũ)'];
     $payLabels = ['pending' => 'Chưa thanh toán', 'paid' => 'Đã thanh toán', 'failed' => 'Thất bại'];
     $needsRefund = $order->status === \App\Models\Order::CANCELLED && $order->payment_status === 'paid';
 @endphp
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3 mb-0">Đơn {{ $order->order_code }}</h1>
-    <div class="d-flex gap-2">
-        <a href="{{ route('admin.orders.print', $order) }}" target="_blank" class="btn btn-outline-dark btn-sm">
-            <i class="bi bi-printer"></i> In phiếu giao hàng
+    <h1 class="h3 mb-0">
+        Đơn {{ $order->order_code }}
+        @if ($order->isPos())
+            <span class="badge bg-warning-subtle text-dark border fs-6 align-middle ms-1">Tại quầy</span>
+        @endif
+    </h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ route('admin.orders.print', ['order' => $order, 'format' => 'receipt']) }}" target="_blank" class="btn btn-adm-gold btn-sm">
+            <i class="bi bi-receipt"></i> In hóa đơn K80
+        </a>
+        <a href="{{ route('admin.orders.print', ['order' => $order, 'format' => 'a4']) }}" target="_blank" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-printer"></i> In phiếu A4
         </a>
         <a href="{{ route('admin.orders.index') }}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-arrow-left"></i> Danh sách
@@ -134,10 +142,10 @@
         </div>
 
         <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white fw-semibold">Khách hàng &amp; giao hàng</div>
+            <div class="card-header bg-white fw-semibold">{{ $order->isPos() ? 'Thu ngân &amp; Khách tại quầy' : 'Khách hàng &amp; giao hàng' }}</div>
             <div class="card-body small">
                 <div class="mb-2">
-                    Tài khoản: {{ $order->user?->full_name ?? 'Khách' }}
+                    {{ $order->isPos() ? 'Thu ngân' : 'Tài khoản' }}: {{ $order->user?->full_name ?? 'Khách' }}
                     @if ($order->user)
                         <br><span class="text-muted">{{ $order->user->email }}</span>
                         <br><a href="{{ route('admin.users.show', $order->user) }}" class="small">Xem hồ sơ khách</a>
