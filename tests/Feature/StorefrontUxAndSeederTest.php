@@ -105,7 +105,7 @@ class StorefrontUxAndSeederTest extends TestCase
         ])->assertSessionHasErrors('password');
 
         // Admin Dashboard, Coupons (no merge conflict markers), Export CSV & Print Order
-        $admin = User::where('email', 'admin@shop.test')->firstOrFail();
+        $admin = User::where('email', '24520656@gm.uit.edu.vn')->firstOrFail();
         $order = Order::firstOrFail();
 
         $couponsHtml = $this->actingAs($admin)->get(route('admin.coupons.index'))->assertOk()->getContent();
