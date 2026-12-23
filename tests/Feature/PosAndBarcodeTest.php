@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Mail\PaymentReceivedMail;
 use App\Models\Category;
+use App\Models\Coupon;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
@@ -350,5 +352,165 @@ class PosAndBarcodeTest extends TestCase
         ]);
         $this->actingAs($admin)->getJson(route('admin.pos.orders.status', $onlineOrder))->assertNotFound();
         $this->actingAs($admin)->postJson(route('admin.pos.orders.cancel', $onlineOrder))->assertNotFound();
+    }
+
+    public function test_barcode_print_defaults_to_original_price_and_supports_modes(): void
+    {
+        $admin = $this->makeUser('admin@test.local', 'admin');
+        $cat   = $this->makeCategory();
+        $prod  = $this->makeProduct($cat, [
+            'name'       => 'Sổ tay bìa da',
+            'barcode'    => BarcodeGenerator::forProductId(77),
+            'price'      => 100000,
+            'sale_price' => 75000,
+            'stock'      => 10,
+        ]);
+
+        // Mặc định in giá niêm yết gốc (100.000₫), không in giá sale (75.000₫) trên tem .bc-price
+        $this->actingAs($admin)->get(route('admin.products.barcodes', [
+            'ids' => $prod->id,
+            'qty' => 1,
+        ]))->assertOk()
+            ->assertSee('<div class="bc-price">100.000₫</div>', false)
+            ->assertDontSee('<s>100.000₫</s>', false);
+
+        // Chế độ sale: in cả giá bán 75.000₫ và giá gốc gạch 100.000₫
+        $this->actingAs($admin)->get(route('admin.products.barcodes', [
+            'configured' => 1,
+            'price_mode' => 'sale',
+            'ids'        => [$prod->id],
+            'qtys'       => [$prod->id => 1],
+        ]))->assertOk()
+            ->assertSee('75.000₫')
+            ->assertSee('<s>100.000₫</s>', false);
+
+        // Chế độ none: ẩn hoàn toàn khối giá trên tem
+        $this->actingAs($admin)->get(route('admin.products.barcodes', [
+            'configured' => 1,
+            'price_mode' => 'none',
+            'ids'        => [$prod->id],
+            'qtys'       => [$prod->id => 1],
+        ]))->assertOk()
+            ->assertDontSee('class="bc-price"', false);
+    }
+
+    public function test_pos_coupon_preview_checkout_per_user_bypass_and_cancel_release(): void
+    {
+        $admin = $this->makeUser('admin@test.local', 'admin');
+        $cat   = $this->makeCategory();
+        $prod  = $this->makeProduct($cat, ['price' => 50000, 'stock' => 10]);
+
+        $coupon = Coupon::create([
+            'code'                 => 'QUAY10',
+            'type'                 => 'percent',
+            'value'                => 10,
+            'minimum_order_amount' => 40000,
+            'max_discount_amount'  => 20000,
+            'max_uses'             => 2,
+            'per_user_limit'       => 1,
+            'used_count'           => 0,
+            'status'               => 'active',
+            'is_public'            => false,
+        ]);
+
+        // Preview JSON hợp lệ (subtotal = 100000 -> giảm 10000 -> còn 90000)
+        $this->actingAs($admin)->postJson(route('admin.pos.coupon.preview'), [
+            'coupon_code' => 'quay10',
+            'items'       => [['product_id' => $prod->id, 'quantity' => 2]],
+        ])->assertOk()
+            ->assertJsonPath('data.code', 'QUAY10')
+            ->assertJsonPath('data.discount', 10000)
+            ->assertJsonPath('data.total', 90000);
+
+        // Đơn POS #1 (tiền mặt) áp coupon per_user_limit=1
+        $res1 = $this->actingAs($admin)->postJson(route('admin.pos.orders.store'), [
+            'payment_method' => 'cash',
+            'coupon_code'    => 'QUAY10',
+            'items'          => [['product_id' => $prod->id, 'quantity' => 2]],
+        ])->assertOk();
+        $order1 = Order::where('order_code', $res1->json('data.order.order_code'))->firstOrFail();
+        $this->assertSame(100000, $order1->subtotal);
+        $this->assertSame(10000, $order1->discount_amount);
+        $this->assertSame(90000, $order1->total_amount);
+        $this->assertSame(1, $coupon->fresh()->used_count);
+        $this->assertSame(90000, (int) Payment::where('order_id', $order1->id)->value('amount'));
+
+        // Đơn POS #2 (QR SePay): cùng thu ngân vẫn áp được dù per_user_limit=1
+        config([
+            'services.sepay.bank_code'       => 'MBBank',
+            'services.sepay.account_number'  => '0123456789',
+            'services.sepay.account_name'    => 'PAPER CLUB',
+            'services.sepay.webhook_api_key' => 'sepay-test-key-1234567890',
+        ]);
+        $res2 = $this->actingAs($admin)->postJson(route('admin.pos.orders.store'), [
+            'payment_method' => 'sepay',
+            'coupon_code'    => 'QUAY10',
+            'items'          => [['product_id' => $prod->id, 'quantity' => 1]],
+        ])->assertOk();
+        $order2 = Order::where('order_code', $res2->json('data.order.order_code'))->firstOrFail();
+        $this->assertSame(2, $coupon->fresh()->used_count);
+
+        // Đơn #3 vượt max_uses=2 -> bị từ chối 422
+        $this->actingAs($admin)->postJson(route('admin.pos.orders.store'), [
+            'payment_method' => 'cash',
+            'coupon_code'    => 'QUAY10',
+            'items'          => [['product_id' => $prod->id, 'quantity' => 1]],
+        ])->assertStatus(422);
+
+        // Hủy đơn QR #2 -> hoàn lượt coupon (2 -> 1) và hoàn kho
+        $this->actingAs($admin)->postJson(route('admin.pos.orders.cancel', $order2))->assertOk();
+        $this->assertSame(1, $coupon->fresh()->used_count);
+        $this->assertSame(8, $prod->fresh()->stock);
+    }
+
+    public function test_product_form_brand_combobox_and_homepage_real_data_ranking(): void
+    {
+        $admin = $this->makeUser('admin@test.local', 'admin');
+        $buyer = $this->makeUser('buyer@test.local', 'user');
+        $cat   = $this->makeCategory();
+
+        $pOut  = $this->makeProduct($cat, ['name' => 'Món Hết Hàng', 'brand' => 'Thiên Long', 'stock' => 0]);
+        $pNew  = $this->makeProduct($cat, ['name' => 'Món Mới Ít Mua', 'brand' => 'Deli', 'stock' => 15]);
+        $pHot  = $this->makeProduct($cat, ['name' => 'Món Bán Chạy Nhất', 'brand' => 'Muji', 'stock' => 10]);
+
+        // Form thêm SP hiển thị combobox hãng sẵn có & nút lấy mã từ ĐT
+        $this->actingAs($admin)->get(route('admin.products.create'))
+            ->assertOk()
+            ->assertSee('prod-brand-select', false)
+            ->assertSee('Thiên Long')
+            ->assertSee('Thêm hãng mới')
+            ->assertSee('btn-pull-phone-barcode', false);
+
+        // Tạo 1 đơn completed mua 5 cái pHot
+        $ord = Order::create([
+            'user_id'          => $buyer->id,
+            'order_code'       => Order::generateCode(),
+            'channel'          => Order::CHANNEL_ONLINE,
+            'subtotal'         => 75000,
+            'discount_amount'  => 0,
+            'shipping_fee'     => 0,
+            'total_amount'     => 75000,
+            'payment_method'   => 'cod',
+            'payment_status'   => 'paid',
+            'status'           => Order::COMPLETED,
+            'shipping_name'    => 'Khách',
+            'shipping_phone'   => '0901234567',
+            'shipping_address' => '123 Test',
+        ]);
+        OrderItem::create([
+            'order_id'     => $ord->id,
+            'product_id'   => $pHot->id,
+            'product_name' => $pHot->name,
+            'unit_price'   => 15000,
+            'quantity'     => 5,
+            'subtotal'     => 75000,
+        ]);
+
+        // Trang chủ: "Ai cũng mê" loại món hết hàng & ưu tiên món bán chạy lên đầu
+        $res = $this->get(route('home'))->assertOk();
+        $favorites = $res->viewData('favorites');
+        $this->assertFalse($favorites->contains('id', $pOut->id));
+        $this->assertSame($pHot->id, $favorites->first()->id);
+        $this->assertTrue($favorites->contains('id', $pNew->id));
     }
 }

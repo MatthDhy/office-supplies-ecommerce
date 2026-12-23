@@ -27,6 +27,7 @@ Route::controller(PosController::class)->prefix('pos')->name('pos.')->group(func
     Route::get('/scan/pull', 'pullScans')->name('scan.pull');
     Route::post('/scan/clear', 'clearScans')->name('scan.clear');
     Route::post('/scan/simulate', 'simulateScan')->name('scan.simulate');
+    Route::post('/coupon/preview', 'previewCoupon')->name('coupon.preview');
     Route::post('/orders', 'store')->middleware('throttle:30,1')->name('orders.store');
     Route::get('/orders/{order}/status', 'status')->name('orders.status');
     Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');

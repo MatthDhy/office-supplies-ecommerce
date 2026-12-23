@@ -16,6 +16,7 @@ class PosOrderRequest extends FormRequest
     {
         return [
             'payment_method'      => ['required', Rule::in(['cash', 'sepay'])],
+            'coupon_code'         => ['nullable', 'string', 'max:50'],
             'items'               => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id'  => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity'    => ['required', 'integer', 'min:1', 'max:999'],
@@ -43,6 +44,7 @@ class PosOrderRequest extends FormRequest
         return [
             'payment_method.required'    => 'Vui lòng chọn phương thức thanh toán.',
             'payment_method.in'          => 'Phương thức thanh toán tại quầy không hợp lệ.',
+            'coupon_code.max'            => 'Mã giảm giá tối đa 50 ký tự.',
             'items.required'             => 'Giỏ tính tiền đang trống.',
             'items.min'                  => 'Vui lòng thêm ít nhất 1 sản phẩm.',
             'items.max'                  => 'Mỗi đơn tại quầy tối đa 100 dòng sản phẩm.',

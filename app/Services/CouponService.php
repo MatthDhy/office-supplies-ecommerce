@@ -20,7 +20,8 @@ class CouponService
      * @param bool $lock true khi gọi TRONG transaction tạo đơn: khóa dòng coupon (FOR UPDATE)
      *                   để 2 người dùng cùng lúc không vượt quá max_uses / per_user_limit.
      */
-    public function validate(string $code, int $subtotal, ?User $user, bool $lock = false): array
+    /** @var array<int, string> */
+    public function validate(string $code, int $subtotal, ?User $user, bool $lock = false, bool $checkPerUserLimit = true): array
     {
         $code = strtoupper(trim($code));
 
@@ -52,7 +53,8 @@ class CouponService
         }
 
         // Đơn đã hủy thì không tính vào số lần user đã dùng. per_user_limit = 0 => không giới hạn.
-        if ($coupon->per_user_limit > 0) {
+        // POS truyền checkPerUserLimit=false vì orders.user_id là tài khoản thu ngân, không phải khách lẻ.
+        if ($checkPerUserLimit && $coupon->per_user_limit > 0) {
             $used = OrderCoupon::where('coupon_id', $coupon->id)
                 ->whereHas('order', fn ($q) => $q->where('user_id', $user->id)->where('status', '!=', 'cancelled'))
                 ->count();
@@ -141,6 +143,33 @@ class CouponService
                 'exhausted_by_user' => $exhausted,
             ];
         })->values();
+    }
+
+    /**
+     * Danh sách mã giảm giá đang hiệu lực dành cho thu ngân tại quầy POS (gồm cả mã nội bộ).
+     * Chỉ dùng để gợi ý chọn nhanh — áp dụng thực tế vẫn qua validate(..., checkPerUserLimit: false).
+     */
+    public function posAvailable(int $limit = 20): Collection
+    {
+        $now = now();
+
+        return Coupon::query()
+            ->where('status', 'active')
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+            ->where(fn ($q) => $q->whereNull('max_uses')->orWhereColumn('used_count', '<', 'max_uses'))
+            ->orderByRaw('CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('expires_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (Coupon $coupon): array => [
+                'id'                   => $coupon->id,
+                'code'                 => $coupon->code,
+                'description'          => $this->describe($coupon),
+                'minimum_order_amount' => (int) $coupon->minimum_order_amount,
+            ])
+            ->values();
     }
 
     public function describe(Coupon $coupon): string

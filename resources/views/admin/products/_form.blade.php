@@ -3,6 +3,10 @@
     $categoryTones = $categories->mapWithKeys(fn ($c) => [$c->id => \App\Models\Product::TONES[$c->slug] ?? 'soft'])->all();
     $initialTone = old('image_bg_tone', $p?->image_bg_tone) ?: ($p ? $p->tone : 'soft');
     $initialBlend = (bool) old('image_blend', $p?->image_blend ?? false);
+    $brandList = $brands ?? [];
+    $currentBrand = (string) old('brand', $p?->brand ?? '');
+    $isCustomBrand = $currentBrand !== '' && !in_array($currentBrand, $brandList, true);
+    $slugExpanded = $errors->has('slug') || old('slug') !== null;
 @endphp
 <form method="POST" action="{{ $p ? route('admin.products.update', $p) : route('admin.products.store') }}"
       enctype="multipart/form-data" class="card card-body border-0 shadow-sm" style="max-width:920px">
@@ -29,27 +33,53 @@
             @error('category_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
         </div>
 
-        <div class="col-md-4">
-            <label class="form-label">Slug</label>
-            <input type="text" name="slug" id="prod-slug" maxlength="220" value="{{ old('slug', $p?->slug) }}" class="form-control @error('slug') is-invalid @enderror">
-            <div class="form-text">Để trống sẽ tự sinh theo tên (hoặc giữ slug cũ khi sửa).</div>
-            @error('slug') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        <div class="col-md-5">
+            <label class="form-label" for="prod-brand-select">Hãng sản xuất</label>
+            <select id="prod-brand-select" class="form-select @error('brand') is-invalid @enderror">
+                <option value="">-- Không chọn hãng --</option>
+                @foreach ($brandList as $bName)
+                    <option value="{{ $bName }}" @selected(!$isCustomBrand && $currentBrand === $bName)>{{ $bName }}</option>
+                @endforeach
+                <option value="__new__" @selected($isCustomBrand)>+ Thêm hãng mới…</option>
+            </select>
+            <input type="text" name="brand" id="prod-brand-input" maxlength="100" value="{{ $currentBrand }}"
+                   class="form-control mt-2 {{ $isCustomBrand ? '' : 'd-none' }} @error('brand') is-invalid @enderror"
+                   placeholder="Nhập tên hãng mới (VD: Pentel, Klong…)">
+            <div class="form-text">Chọn hãng sẵn có để đồng bộ bộ lọc cửa hàng, hoặc chọn thêm hãng mới.</div>
+            @error('brand') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
         </div>
-        <div class="col-md-4">
-            <label class="form-label">Hãng</label>
-            <input type="text" name="brand" maxlength="100" value="{{ old('brand', $p?->brand) }}" class="form-control @error('brand') is-invalid @enderror">
-            @error('brand') <div class="invalid-feedback">{{ $message }}</div> @enderror
-        </div>
-        <div class="col-md-4">
+        <div class="col-md-7">
             <label class="form-label" for="prod-barcode">Mã vạch (Barcode)</label>
-            <input type="text" name="barcode" id="prod-barcode" maxlength="50" value="{{ old('barcode', $p?->barcode) }}"
-                   class="form-control font-monospace @error('barcode') is-invalid @enderror"
-                   placeholder="Quét mã hãng hoặc để trống">
-            @error('barcode') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            <div class="input-group">
+                <input type="text" name="barcode" id="prod-barcode" maxlength="50" value="{{ old('barcode', $p?->barcode) }}"
+                       class="form-control font-monospace @error('barcode') is-invalid @enderror"
+                       placeholder="Quét mã hãng (USB/ĐT) hoặc để trống tự sinh">
+                <button type="button" id="btn-pull-phone-barcode"
+                        data-url="{{ route('admin.pos.scan.pull') }}"
+                        class="btn btn-outline-dark" title="Lấy mã vạch vừa quét bằng điện thoại">
+                    <i class="bi bi-phone me-1"></i>Lấy từ ĐT
+                </button>
+            </div>
+            @error('barcode') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
             <div class="form-check mt-1">
                 <input class="form-check-input" type="checkbox" name="auto_barcode" id="auto_barcode" value="1"
                        @checked(old('auto_barcode', !$p || !$p->barcode))>
-                <label class="form-check-label small text-muted" for="auto_barcode">Tự sinh mã nội bộ (GS1 200…) nếu để trống</label>
+                <label class="form-check-label small text-muted" for="auto_barcode">Tự sinh mã nội bộ (GS1 200…) nếu để trống (chặn Enter tự lưu form khi quét USB)</label>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#prod-slug-collapse"
+                    aria-expanded="{{ $slugExpanded ? 'true' : 'false' }}">
+                <i class="bi bi-link-45deg me-1"></i>Tùy chỉnh đường dẫn URL (Slug — tự sinh duy nhất cho từng sản phẩm)
+            </button>
+            <div class="collapse mt-2 {{ $slugExpanded ? 'show' : '' }}" id="prod-slug-collapse">
+                <input type="text" name="slug" id="prod-slug" maxlength="220" value="{{ old('slug', $p?->slug) }}"
+                       class="form-control form-control-sm @error('slug') is-invalid @enderror"
+                       placeholder="Tự sinh từ tên sản phẩm">
+                <div class="form-text">Mỗi sản phẩm có <strong>1 slug duy nhất</strong> cho URL <code>/products/{slug}</code> (không dùng chung giữa nhiều SP — để gom nhóm hãy dùng <strong>Danh mục</strong> hoặc <strong>Hãng</strong>).</div>
+                @error('slug') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
         </div>
 
@@ -176,7 +206,10 @@
         <div class="col-md-6 d-flex align-items-end">
             <div class="form-check">
                 <input class="form-check-input" type="checkbox" name="is_featured" id="is_featured" value="1" @checked(old('is_featured', $p?->is_featured ?? false))>
-                <label class="form-check-label" for="is_featured">Sản phẩm nổi bật</label>
+                <label class="form-check-label" for="is_featured">
+                    Sản phẩm nổi bật
+                    <span class="d-block small text-muted">Ghim sản phẩm này lên khu vực <strong>"Đồ hay ho"</strong> ở Trang chủ (ưu tiên hàng còn kho).</span>
+                </label>
             </div>
         </div>
     </div>
@@ -290,6 +323,48 @@
         }
         resetPreview();
         if (this.checked) $label.text('Ảnh sẽ bị xóa khi lưu');
+    });
+
+    // Combobox chọn Hãng có sẵn hoặc thêm mới
+    const $brandSelect = $('#prod-brand-select');
+    const $brandInput  = $('#prod-brand-input');
+    $brandSelect.on('change', function () {
+        const val = $(this).val();
+        if (val === '__new__') {
+            $brandInput.removeClass('d-none').val('').trigger('focus');
+        } else {
+            $brandInput.addClass('d-none').val(val);
+        }
+    });
+
+    // Chặn Enter trong ô mã vạch (máy quét USB luôn gửi Enter sau mã -> không auto-submit form)
+    $('#prod-barcode').on('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if ($(this).val().trim() !== '') {
+                $('#auto_barcode').prop('checked', false);
+            }
+            const $next = $('#prod-name').val().trim() === '' ? $('#prod-name') : $('#prod-price');
+            $next.trigger('focus');
+        }
+    });
+
+    // Lấy mã vạch hãng vừa quét từ điện thoại (qua hàng đợi PosScanQueue)
+    $('#btn-pull-phone-barcode').on('click', function () {
+        const $btn = $(this).prop('disabled', true);
+        ajaxCall('GET', $btn.data('url'), {})
+            .done(res => {
+                const scans = res?.data?.scans || [];
+                if (!scans.length) {
+                    toast('Chưa có mã mới nào gửi từ điện thoại. Hãy quét bằng app trước.', 'warning');
+                    return;
+                }
+                const latest = scans[scans.length - 1];
+                $('#prod-barcode').val(latest.code);
+                $('#auto_barcode').prop('checked', false);
+                toast('Đã lấy mã vạch từ điện thoại: ' + latest.code, 'success');
+            })
+            .always(() => $btn.prop('disabled', false));
     });
 
     // Sinh mã vạch nội bộ ngay trên form sửa

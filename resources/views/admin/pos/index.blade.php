@@ -17,6 +17,7 @@
      data-pull-url="{{ route('admin.pos.scan.pull') }}"
      data-clear-url="{{ route('admin.pos.scan.clear') }}"
      data-simulate-url="{{ route('admin.pos.scan.simulate') }}"
+     data-coupon-url="{{ route('admin.pos.coupon.preview') }}"
      data-scanner-configured="{{ $scannerConfigured ? 1 : 0 }}"
      data-sepay-configured="{{ $sepayConfigured ? 1 : 0 }}">
 
@@ -149,7 +150,31 @@
                         <div class="pos-total-box">
                             <div class="small opacity-75">TỔNG THANH TOÁN (ĐÃ GỒM GIÁ BÁN)</div>
                             <div class="pos-total-box__amount" id="pos-total-amount">0₫</div>
+                            <div class="small mt-1 d-none" id="pos-discount-summary">
+                                <span class="opacity-75">Tạm tính: <span id="pos-subtotal-amount">0₫</span></span>
+                                <span class="mx-1 opacity-50">·</span>
+                                <span class="text-warning fw-semibold">Giảm (<span id="pos-discount-code"></span>): -<span id="pos-discount-amount">0₫</span></span>
+                            </div>
                             <div class="small opacity-75 mt-1">Phí giao hàng: 0₫ · Mua trực tiếp tại cửa hàng</div>
+                        </div>
+
+                        {{-- Mã giảm giá tại quầy --}}
+                        <div class="border rounded-3 p-2 bg-light">
+                            <label for="pos-coupon-code" class="form-label small fw-semibold mb-1"><i class="bi bi-ticket-perforated me-1"></i>Mã giảm giá tại quầy (tùy chọn)</label>
+                            @if ($posCoupons->isNotEmpty())
+                                <select id="pos-coupon-select" class="form-select form-select-sm mb-1">
+                                    <option value="">-- Chọn nhanh ưu đãi đang chạy --</option>
+                                    @foreach ($posCoupons as $cp)
+                                        <option value="{{ $cp['code'] }}">{{ $cp['code'] }} — {{ $cp['description'] }}</option>
+                                    @endforeach
+                                </select>
+                            @endif
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="pos-coupon-code" maxlength="50" class="form-control text-uppercase font-monospace" placeholder="Nhập mã ưu đãi...">
+                                <button type="button" id="pos-btn-apply-coupon" class="btn btn-dark">Áp dụng</button>
+                                <button type="button" id="pos-btn-clear-coupon" class="btn btn-outline-danger d-none" title="Gỡ mã giảm giá"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                            <div id="pos-coupon-msg" class="small mt-1 d-none"></div>
                         </div>
 
                         <div class="row g-2">

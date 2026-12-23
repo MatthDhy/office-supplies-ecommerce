@@ -69,6 +69,7 @@ class ProductController extends Controller
     {
         return view('admin.products.create', [
             'categories' => Category::orderBy('name')->get(['id', 'name', 'slug']),
+            'brands'     => $this->existingBrands(),
         ]);
     }
 
@@ -114,6 +115,7 @@ class ProductController extends Controller
         return view('admin.products.edit', [
             'product'    => $product->load('category:id,name,slug'),
             'categories' => Category::orderBy('name')->get(['id', 'name', 'slug']),
+            'brands'     => $this->existingBrands(),
         ]);
     }
 
@@ -314,8 +316,15 @@ class ProductController extends Controller
             ? $request->query('layout')
             : 'a4-24';
 
-        $showShop  = $request->has('configured') ? $request->boolean('show_shop') : true;
-        $showPrice = $request->has('configured') ? $request->boolean('show_price') : true;
+        $showShop = $request->has('configured') ? $request->boolean('show_shop') : true;
+
+        $priceMode = $request->query('price_mode');
+        if (!in_array($priceMode, ['original', 'sale', 'none'], true)) {
+            // Mặc định in giá niêm yết gốc; tương thích ngược nếu link cũ gửi show_price=0
+            $priceMode = ($request->has('configured') && $request->has('show_price') && !$request->boolean('show_price'))
+                ? 'none'
+                : 'original';
+        }
         $defaultQty = max(1, min(200, (int) $request->query('qty', 1)));
 
         $rawIds = $request->query('ids', []);
@@ -364,7 +373,7 @@ class ProductController extends Controller
             'defaultQty'          => $defaultQty,
             'layout'              => $layout,
             'showShop'            => $showShop,
-            'showPrice'           => $showPrice,
+            'priceMode'           => $priceMode,
             'labelEntries'        => $labelEntries,
             'missingBarcodeCount' => $allProducts->whereNull('barcode')->count(),
             'shopName'            => (string) config('shop.brand_short', 'PAPER CLUB'),
@@ -377,5 +386,18 @@ class ProductController extends Controller
         $product->delete();
 
         return redirect()->route('admin.products.index')->with('success', 'Đã chuyển sản phẩm vào thùng rác.');
+    }
+
+    /** Danh sách tên hãng duy nhất đang có (gồm cả SP đã xóa mềm) để chuẩn hóa chọn/thêm mới. */
+    private function existingBrands(): array
+    {
+        return Product::withTrashed()
+            ->whereNotNull('brand')
+            ->where('brand', '!=', '')
+            ->distinct()
+            ->pluck('brand')
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
     }
 }

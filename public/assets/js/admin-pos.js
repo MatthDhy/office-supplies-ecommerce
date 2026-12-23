@@ -12,6 +12,7 @@
         pullUrl:           $root.data('pull-url'),
         clearUrl:          $root.data('clear-url'),
         simulateUrl:       $root.data('simulate-url'),
+        couponUrl:         $root.data('coupon-url'),
         scannerConfigured: Boolean(Number($root.data('scanner-configured'))),
         sepayConfigured:   Boolean(Number($root.data('sepay-configured'))),
     };
@@ -19,8 +20,9 @@
     const CART_KEY  = 'pc_pos_cart_v1';
     const SOUND_KEY = 'pc_pos_sound_v1';
 
-    let cart         = loadCart();
-    let method       = 'cash';
+    let cart          = loadCart();
+    let appliedCoupon = null; // { code, discount, description }
+    let method        = 'cash';
     let soundEnabled = localStorage.getItem(SOUND_KEY) !== '0';
     let pollEnabled  = cfg.scannerConfigured;
     let pollTimer    = null;
@@ -99,6 +101,99 @@
         return cart.reduce((sum, item) => sum + Number(item.qty), 0);
     }
 
+    function cartGrandTotal() {
+        const sub  = cartSubtotal();
+        const disc = appliedCoupon ? Math.min(sub, Number(appliedCoupon.discount) || 0) : 0;
+        return Math.max(0, sub - disc);
+    }
+
+    function clearCoupon(silent = true) {
+        appliedCoupon = null;
+        $('#pos-coupon-code').val('');
+        $('#pos-coupon-select').val('');
+        $('#pos-btn-clear-coupon').addClass('d-none');
+        $('#pos-coupon-msg').addClass('d-none').text('').removeClass('text-success text-danger');
+        if (!silent) renderCart();
+    }
+
+    function refreshCouponIfNeeded() {
+        if (!appliedCoupon) return;
+        if (!cart.length) {
+            clearCoupon(true);
+            return;
+        }
+        $.ajax({
+            url: cfg.couponUrl,
+            method: 'POST',
+            global: false,
+            data: {
+                coupon_code: appliedCoupon.code,
+                items: cart.map(i => ({ product_id: i.id, quantity: i.qty })),
+            },
+        }).done(res => {
+            if (res?.success && res.data) {
+                appliedCoupon = {
+                    code: res.data.code,
+                    discount: Number(res.data.discount) || 0,
+                    description: res.data.description || '',
+                };
+                $('#pos-coupon-msg')
+                    .removeClass('d-none text-danger')
+                    .addClass('text-success')
+                    .text('Đang áp mã ' + appliedCoupon.code + ': giảm ' + formatMoney(appliedCoupon.discount));
+                renderCart();
+            }
+        }).fail(xhr => {
+            const msg = xhr.responseJSON?.message || 'Mã giảm giá không còn đủ điều kiện.';
+            clearCoupon(true);
+            renderCart();
+            toast('Đã gỡ mã giảm giá: ' + msg, 'warning');
+        });
+    }
+
+    function applyCouponCode(rawCode) {
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!code) {
+            toast('Vui lòng nhập hoặc chọn mã giảm giá.', 'warning');
+            return;
+        }
+        if (!cart.length) {
+            toast('Vui lòng thêm sản phẩm trước khi áp mã.', 'warning');
+            return;
+        }
+        const $btn = $('#pos-btn-apply-coupon').prop('disabled', true);
+        $.ajax({
+            url: cfg.couponUrl,
+            method: 'POST',
+            global: false,
+            data: {
+                coupon_code: code,
+                items: cart.map(i => ({ product_id: i.id, quantity: i.qty })),
+            },
+        }).done(res => {
+            appliedCoupon = {
+                code: res.data.code,
+                discount: Number(res.data.discount) || 0,
+                description: res.data.description || '',
+            };
+            $('#pos-coupon-code').val(appliedCoupon.code);
+            $('#pos-btn-clear-coupon').removeClass('d-none');
+            $('#pos-coupon-msg')
+                .removeClass('d-none text-danger')
+                .addClass('text-success')
+                .text('Đã áp ' + appliedCoupon.code + ': giảm ' + formatMoney(appliedCoupon.discount));
+            renderCart();
+            toast(res.message, 'success');
+        }).fail(xhr => {
+            const msg = xhr.responseJSON?.message || 'Không áp dụng được mã giảm giá.';
+            appliedCoupon = null;
+            $('#pos-btn-clear-coupon').addClass('d-none');
+            $('#pos-coupon-msg').removeClass('d-none text-success').addClass('text-danger').text(msg);
+            renderCart();
+            toast(msg, 'danger');
+        }).always(() => $btn.prop('disabled', false));
+    }
+
     function hasStockOverflow() {
         return cart.some(item => Number(item.qty) > Number(item.stock));
     }
@@ -139,6 +234,7 @@
 
         saveCart();
         renderCart();
+        refreshCouponIfNeeded();
         beep(true);
         toast((sourceLabel ? sourceLabel + ' ' : '+1 ') + product.name, 'success');
     }
@@ -201,10 +297,21 @@
             });
         }
 
-        const total = cartSubtotal();
-        const qty   = cartTotalQty();
+        const subtotal = cartSubtotal();
+        const discount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount) || 0) : 0;
+        const total    = Math.max(0, subtotal - discount);
+        const qty      = cartTotalQty();
         $cartCount.text(qty);
         $totalAmount.text(formatMoney(total));
+
+        if (discount > 0 && appliedCoupon) {
+            $('#pos-discount-summary').removeClass('d-none');
+            $('#pos-subtotal-amount').text(formatMoney(subtotal));
+            $('#pos-discount-code').text(appliedCoupon.code);
+            $('#pos-discount-amount').text(formatMoney(discount));
+        } else {
+            $('#pos-discount-summary').addClass('d-none');
+        }
 
         const disabled = cart.length === 0 || hasStockOverflow() || isSubmitting;
         $btnPayCash.prop('disabled', disabled);
@@ -239,7 +346,7 @@
     }
 
     function updateChange() {
-        const total = cartSubtotal();
+        const total = cartGrandTotal();
         const raw   = $tenderInput.val();
         if (total <= 0 || raw === '') {
             $changeBox.addClass('d-none').removeClass('is-short');
@@ -411,6 +518,7 @@
     function buildPayload(paymentMethod) {
         return {
             payment_method: paymentMethod,
+            coupon_code:    appliedCoupon ? appliedCoupon.code : '',
             customer_name:  ($('#pos-customer-name').val() || '').trim(),
             customer_phone: ($('#pos-customer-phone').val() || '').trim(),
             note:           ($('#pos-order-note').val() || '').trim(),
@@ -421,6 +529,7 @@
     function resetAfterOrder() {
         cart = [];
         saveCart();
+        clearCoupon(true);
         $tenderInput.val('');
         $('#pos-customer-name, #pos-customer-phone, #pos-order-note').val('');
         renderCart();
@@ -571,6 +680,7 @@
         }
         saveCart();
         renderCart();
+        refreshCouponIfNeeded();
     });
 
     $cartBody.on('click', '.pos-qty-inc', function () {
@@ -584,6 +694,7 @@
         cart[idx].qty += 1;
         saveCart();
         renderCart();
+        refreshCouponIfNeeded();
     });
 
     $cartBody.on('change', '.pos-qty-inp', function () {
@@ -594,6 +705,7 @@
         cart[idx].qty = q;
         saveCart();
         renderCart();
+        refreshCouponIfNeeded();
     });
 
     $cartBody.on('click', '.pos-qty-del', function () {
@@ -601,6 +713,7 @@
         cart.splice(idx, 1);
         saveCart();
         renderCart();
+        refreshCouponIfNeeded();
     });
 
     $btnClearCart.on('click', function () {
@@ -608,10 +721,33 @@
         if (!confirm('Xóa trắng giỏ tính tiền hiện tại và dọn mã quét đang chờ?')) return;
         cart = [];
         saveCart();
+        clearCoupon(true);
         $tenderInput.val('');
         renderCart();
         ajaxCall('POST', cfg.clearUrl, {});
         $scanInput.trigger('focus');
+    });
+
+    // Coupon tại quầy
+    $('#pos-coupon-select').on('change', function () {
+        const code = $(this).val();
+        if (code) {
+            $('#pos-coupon-code').val(code);
+            applyCouponCode(code);
+        }
+    });
+    $('#pos-btn-apply-coupon').on('click', function () {
+        applyCouponCode($('#pos-coupon-code').val());
+    });
+    $('#pos-coupon-code').on('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            applyCouponCode($(this).val());
+        }
+    });
+    $('#pos-btn-clear-coupon').on('click', function () {
+        clearCoupon(false);
+        toast('Đã gỡ mã giảm giá.');
     });
 
     // Phương thức thanh toán

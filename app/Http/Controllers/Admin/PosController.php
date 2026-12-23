@@ -8,6 +8,7 @@ use App\Http\Traits\ApiResponse;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\CouponService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Support\PosScanQueue;
@@ -26,7 +27,8 @@ class PosController extends Controller
 
     public function __construct(
         private OrderService $orders,
-        private PaymentService $payments
+        private PaymentService $payments,
+        private CouponService $coupons
     ) {}
 
     /** GET /admin/pos */
@@ -71,9 +73,60 @@ class PosController extends Controller
             'quickProducts'     => $quickProducts,
             'scannerConfigured' => $scannerConfigured,
             'sepayConfigured'   => $sepayConfigured,
+            'posCoupons'        => $this->coupons->posAvailable(20),
             'qrExpireMinutes'   => max(1, (int) config('services.pos.qr_expire_minutes', 10)),
             'scanEndpoint'      => url('/api/pos/scan'),
         ]);
+    }
+
+    /** POST /admin/pos/coupon/preview — kiểm tra nhanh mã giảm giá tại quầy (tính lại tiền từ DB) */
+    public function previewCoupon(Request $request)
+    {
+        $data = $request->validate([
+            'coupon_code'        => ['required', 'string', 'max:50'],
+            'items'              => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.quantity'   => ['required', 'integer', 'min:1', 'max:999'],
+        ], [
+            'coupon_code.required' => 'Vui lòng nhập hoặc chọn mã giảm giá.',
+            'items.required'       => 'Vui lòng thêm sản phẩm trước khi áp mã giảm giá.',
+        ]);
+
+        $qtyMap = [];
+        foreach ($data['items'] as $row) {
+            $id = (int) $row['product_id'];
+            $qtyMap[$id] = ($qtyMap[$id] ?? 0) + (int) $row['quantity'];
+        }
+
+        $products = Product::available()->whereIn('id', array_keys($qtyMap))->get()->keyBy('id');
+        $subtotal = 0;
+        foreach ($qtyMap as $pid => $qty) {
+            $product = $products->get($pid);
+            if ($product) {
+                $subtotal += $product->final_price * $qty;
+            }
+        }
+
+        if ($subtotal <= 0) {
+            return $this->fail('Không có sản phẩm hợp lệ trong giỏ để áp mã giảm giá.', 422);
+        }
+
+        try {
+            $result = $this->coupons->validate($data['coupon_code'], $subtotal, $request->user(), false, false);
+        } catch (DomainException $e) {
+            return $this->fail($e->getMessage(), 422);
+        }
+
+        $coupon   = $result['coupon'];
+        $discount = (int) $result['discount'];
+
+        return $this->success([
+            'code'        => $coupon->code,
+            'description' => $this->coupons->describe($coupon),
+            'subtotal'    => $subtotal,
+            'discount'    => $discount,
+            'total'       => max(0, $subtotal - $discount),
+        ], "Đã áp mã {$coupon->code} (giảm " . number_format($discount, 0, ',', '.') . '₫).');
     }
 
     /** GET /admin/pos/lookup?code=&q=&category_id=&quick=1 */
@@ -151,7 +204,7 @@ class PosController extends Controller
     public function store(PosOrderRequest $request)
     {
         $method = $request->validated('payment_method');
-        $meta   = $request->only(['customer_name', 'customer_phone', 'note']);
+        $meta   = $request->only(['customer_name', 'customer_phone', 'note', 'coupon_code']);
 
         try {
             $order = $this->orders->createPosOrder($request->user(), $request->itemsMap(), $method, $meta);
@@ -165,15 +218,18 @@ class PosController extends Controller
         if ($method === 'cash') {
             return $this->success([
                 'order' => [
-                    'id'             => $order->id,
-                    'order_code'     => $order->order_code,
-                    'total_amount'   => (int) $order->total_amount,
-                    'payment_method' => $order->payment_method,
-                    'payment_status' => $order->payment_status,
-                    'status'         => $order->status,
-                    'status_label'   => $order->status_label,
-                    'items_count'    => $order->items->sum('quantity'),
-                    'created_time'   => $order->created_at?->format('H:i'),
+                    'id'              => $order->id,
+                    'order_code'      => $order->order_code,
+                    'subtotal'        => (int) $order->subtotal,
+                    'discount_amount' => (int) $order->discount_amount,
+                    'total_amount'    => (int) $order->total_amount,
+                    'coupon_code'     => $order->coupon?->coupon_code,
+                    'payment_method'  => $order->payment_method,
+                    'payment_status'  => $order->payment_status,
+                    'status'          => $order->status,
+                    'status_label'    => $order->status_label,
+                    'items_count'     => $order->items->sum('quantity'),
+                    'created_time'    => $order->created_at?->format('H:i'),
                 ],
                 'print_url'   => $printUrl,
                 'detail_url'  => route('admin.orders.show', $order),
@@ -191,16 +247,19 @@ class PosController extends Controller
 
         return $this->success([
             'order' => [
-                'id'             => $order->id,
-                'order_code'     => $order->order_code,
-                'total_amount'   => (int) $order->total_amount,
-                'payment_method' => $order->payment_method,
-                'payment_status' => $order->payment_status,
-                'status'         => $order->status,
-                'status_label'   => $order->status_label,
-                'expires_at'     => $order->expires_at?->toIso8601String(),
-                'items_count'    => $order->items->sum('quantity'),
-                'created_time'   => $order->created_at?->format('H:i'),
+                'id'              => $order->id,
+                'order_code'      => $order->order_code,
+                'subtotal'        => (int) $order->subtotal,
+                'discount_amount' => (int) $order->discount_amount,
+                'total_amount'    => (int) $order->total_amount,
+                'coupon_code'     => $order->coupon?->coupon_code,
+                'payment_method'  => $order->payment_method,
+                'payment_status'  => $order->payment_status,
+                'status'          => $order->status,
+                'status_label'    => $order->status_label,
+                'expires_at'      => $order->expires_at?->toIso8601String(),
+                'items_count'     => $order->items->sum('quantity'),
+                'created_time'    => $order->created_at?->format('H:i'),
             ],
             'qr_url'      => $payment->payment_url,
             'bank_info'   => $this->payments->bankInfo(),
