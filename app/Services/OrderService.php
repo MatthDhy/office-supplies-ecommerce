@@ -112,6 +112,17 @@ class OrderService
             $order = DB::transaction(function () use ($cashier, $qtyByProductId, $method, $meta) {
                 [$lines, $subtotal] = $this->lockAndPriceLines($qtyByProductId);
 
+                // Coupon tại quầy: không giới hạn theo user_id (vì user_id là thu ngân), vẫn khóa dòng & kiểm max_uses/hạn dùng/đơn tối thiểu
+                $coupon   = null;
+                $discount = 0;
+                $code     = trim((string) ($meta['coupon_code'] ?? ''));
+                if ($code !== '') {
+                    $result   = $this->coupons->validate($code, $subtotal, $cashier, true, false);
+                    $coupon   = $result['coupon'];
+                    $discount = $result['discount'];
+                }
+
+                $total         = max(0, $subtotal - $discount);
                 $isCash        = $method === 'cash';
                 $expireMinutes = max(1, (int) config('services.pos.qr_expire_minutes', 10));
                 $customerName  = trim((string) ($meta['customer_name'] ?? '')) ?: 'Khách lẻ';
@@ -122,9 +133,9 @@ class OrderService
                     'user_id'          => $cashier->id,
                     'channel'          => Order::CHANNEL_POS,
                     'subtotal'         => $subtotal,
-                    'discount_amount'  => 0,
+                    'discount_amount'  => $discount,
                     'shipping_fee'     => 0,
-                    'total_amount'     => $subtotal,
+                    'total_amount'     => $total,
                     'payment_method'   => $method,
                     'payment_status'   => $isCash ? 'paid' : 'pending',
                     'status'           => $isCash ? Order::COMPLETED : Order::PENDING,
@@ -135,11 +146,21 @@ class OrderService
                     'expires_at'       => $isCash ? null : now()->addMinutes($expireMinutes),
                 ], $lines);
 
+                if ($coupon) {
+                    OrderCoupon::create([
+                        'order_id'        => $order->id,
+                        'coupon_id'       => $coupon->id,
+                        'coupon_code'     => $coupon->code,
+                        'discount_amount' => $discount,
+                    ]);
+                    $this->coupons->consume($coupon);
+                }
+
                 if ($isCash) {
                     Payment::create([
                         'order_id'       => $order->id,
                         'payment_method' => 'cash',
-                        'amount'         => $subtotal,
+                        'amount'         => $total,
                         'status'         => 'paid',
                         'paid_at'        => now(),
                     ]);
@@ -148,7 +169,7 @@ class OrderService
                 return $order;
             }, 3);
 
-            return $order->load('items', 'payments');
+            return $order->load('items', 'payments', 'coupon');
         } finally {
             $lock->release();
         }

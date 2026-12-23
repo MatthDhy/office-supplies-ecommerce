@@ -197,18 +197,22 @@
                         <option value="thermal-70x22" @selected($layout === 'thermal-70x22')>Cuộn nhiệt 70×22mm (2 tem/hàng)</option>
                     </select>
                 </div>
-                <div class="col-md-4 d-flex gap-3 pb-1">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Giá in trên tem</label>
+                    <select name="price_mode" class="form-select form-select-sm">
+                        <option value="original" @selected($priceMode === 'original')>Giá niêm yết gốc (mặc định)</option>
+                        <option value="sale" @selected($priceMode === 'sale')>Giá bán hiện tại (kèm gạch giá gốc nếu sale)</option>
+                        <option value="none" @selected($priceMode === 'none')>Không in giá trên tem</option>
+                    </select>
+                </div>
+                <div class="col-md-2 pb-1">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" name="show_shop" id="bc-show-shop" value="1" @checked($showShop)>
                         <label class="form-check-label small" for="bc-show-shop">Hiện tên shop</label>
                     </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="show_price" id="bc-show-price" value="1" @checked($showPrice)>
-                        <label class="form-check-label small" for="bc-show-price">Hiện giá bán</label>
-                    </div>
                 </div>
-                <div class="col-md-4 text-md-end">
-                    <button type="submit" class="btn btn-dark btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Cập nhật bản xem trước</button>
+                <div class="col-md-2 text-md-end">
+                    <button type="submit" class="btn btn-dark btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Xem trước</button>
                 </div>
             </div>
 
@@ -299,7 +303,9 @@
                         @endif
                         <div class="bc-name">{{ $prod->name }}</div>
                         <div class="bc-svg">{!! $entry['svg'] !!}</div>
-                        @if ($showPrice)
+                        @if ($priceMode === 'original')
+                            <div class="bc-price">{{ $money($prod->price) }}</div>
+                        @elseif ($priceMode === 'sale')
                             <div class="bc-price">
                                 {{ $money($prod->final_price) }}
                                 @if ($prod->is_on_sale)
