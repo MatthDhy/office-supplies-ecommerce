@@ -12,14 +12,14 @@ class UserSeeder extends Seeder
     {
         // role và status KHÔNG nằm trong $fillable nên phải gán tay -> đúng chủ đích bảo mật
         $accounts = [
-            ['Quản trị viên',   'admin@shop.test',       'Admin@123', 'admin', 'active', '0901000001'],
-            ['Nguyễn Minh Anh', 'user1@shop.test',       'User@123',  'user',  'active', '0901234567'],
-            ['Trần Quốc Bảo',   'user2@shop.test',       'User@123',  'user',  'active', '0902345678'],
-            ['Lê Thảo Vy',      'vy.le@example.test',    'User@123',  'user',  'active', '0903456789'],
-            ['Phạm Hoàng Nam',  'nam.pham@example.test', 'User@123',  'user',  'active', '0904567890'],
-            ['Đỗ Ngọc Hân',     'han.do@example.test',   'User@123',  'user',  'active', '0905678901'],
-            ['Vũ Gia Huy',      'huy.vu@example.test',   'User@123',  'user',  'active', '0906789012'],
-            ['Tài khoản Khóa',  'locked@shop.test',      'User@123',  'user',  'locked', '0909999999'],
+            ['Đinh Võ Gia Huy', '24520656@gm.uit.edu.vn',       'Giahuy123', 'admin', 'active', '0901000001'],
+            ['Đinh Võ Gia Huy', 'dvghuy2911@gmail.com',         'Giahuy123', 'user',  'active', '0901433975'],
+            ['Nguyễn Minh Anh', 'minhanh.nguyen@paperclub.vn',  'User@123',  'user',  'active', '0901234567'],
+            ['Trần Quốc Bảo',   'quocbao.tran@paperclub.vn',    'User@123',  'user',  'active', '0902345678'],
+            ['Lê Thảo Vy',      'thaovy.le@paperclub.vn',       'User@123',  'user',  'active', '0903456789'],
+            ['Phạm Hoàng Nam',  'hoangnam.pham@paperclub.vn',   'User@123',  'user',  'active', '0904567890'],
+            ['Đỗ Ngọc Hân',     'ngochan.do@paperclub.vn',      'User@123',  'user',  'active', '0905678901'],
+            ['Trần Văn Minh',   'vanminh.tran@paperclub.vn',    'User@123',  'user',  'locked', '0909999999'],
         ];
 
         foreach ($accounts as [$name, $email, $pass, $role, $status, $phone]) {
@@ -34,20 +34,24 @@ class UserSeeder extends Seeder
             }
         }
 
-        // Sổ địa chỉ mẫu (idempotent)
+        // Sổ địa chỉ (idempotent)
         $addresses = [
-            'user1@shop.test' => [
+            'dvghuy2911@gmail.com' => [
+                ['Đinh Võ Gia Huy', '0901433975', 'Khu phố 6, Phường Linh Trung, TP. Thủ Đức, TP.HCM', true],
+                ['Đinh Võ Gia Huy (Văn phòng)', '0901433975', '227 Nguyễn Văn Cừ, Phường 4, Quận 5, TP.HCM', false],
+            ],
+            'minhanh.nguyen@paperclub.vn' => [
                 ['Nguyễn Minh Anh', '0901234567', '123 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM', true],
                 ['Nguyễn Minh Anh (Văn phòng)', '0901234567', '45 Nguyễn Huệ, Quận 1, TP.HCM', false],
             ],
-            'user2@shop.test' => [
+            'quocbao.tran@paperclub.vn' => [
                 ['Trần Quốc Bảo', '0902345678', '88 Hai Bà Trưng, Phường Đa Kao, Quận 1, TP.HCM', true],
             ],
-            'vy.le@example.test' => [
+            'thaovy.le@paperclub.vn' => [
                 ['Lê Thảo Vy', '0903456789', '19 Võ Văn Tần, Quận 3, TP.HCM', true],
                 ['Lê Thảo Vy (Nhà riêng)', '0903456789', '210 Cách Mạng Tháng 8, Quận 10, TP.HCM', false],
             ],
-            'nam.pham@example.test' => [
+            'hoangnam.pham@paperclub.vn' => [
                 ['Phạm Hoàng Nam', '0904567890', '56 Phan Xích Long, Phú Nhuận, TP.HCM', true],
             ],
         ];

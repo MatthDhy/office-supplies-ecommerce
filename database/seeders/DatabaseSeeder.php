@@ -13,7 +13,7 @@ class DatabaseSeeder extends Seeder
             CategorySeeder::class,
             ProductSeeder::class,
             CouponSeeder::class,
-            DemoOrderAndReviewSeeder::class,
+            OrderAndReviewSeeder::class,
         ]);
     }
 }
