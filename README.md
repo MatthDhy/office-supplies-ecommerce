@@ -151,17 +151,8 @@ docker compose exec worker php artisan queue:restart
 ```
 *(Seeder đã tích hợp sẵn 37 ảnh sản phẩm thật + 3 ảnh dự phòng trong `database/seeders/assets/products/` và tự sinh đủ 3 cỡ WebP vào volume `vpp_storage`.)*
 
-### Bước 5: Truy cập & Tài khoản kiểm thử
-- **Trang khách hàng (Storefront):** `http://<IP-VPS>:8081/`
-- **Trang quản trị (Admin Studio):** `http://<IP-VPS>:8081/admin`
-- **Healthcheck:** `http://<IP-VPS>:8081/up`
-
-| Vai trò | Email | Mật khẩu | Ghi chú |
-|---|---|---|---|
-| **Quản trị viên (Admin)** | `24520656@gm.uit.edu.vn` | `Giahuy123` | Toàn quyền truy cập `/admin` |
-| **Khách hàng (User)** | `dvghuy2911@gmail.com` | `Giahuy123` | Có sẵn địa chỉ giao hàng & wishlist |
-| **Khách hàng khác** | `minhanh.nguyen@paperclub.vn` | `User@123` | Có sẵn lịch sử đơn hàng & địa chỉ |
-| **Tài khoản bị khóa** | `vanminh.tran@paperclub.vn` | `User@123` | Kiểm thử chặn đăng nhập khi bị khóa |
+### Bước 5: Truy cập
+**Trang chủ cửa hàng (Storefront):** `http://<IP-VPS>:8081/`
 
 ---
 
